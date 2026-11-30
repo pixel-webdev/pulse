@@ -1,6 +1,6 @@
 # PULSE — Visual Style Guide
 
-Design kit for the PULSE Android heart-rate app: a Bluetooth companion for a Polar chest strap that shows live heart rate and workout history.
+Design kit for an Android heart-rate app: a Bluetooth companion for a Polar chest strap that shows live heart rate and workout history.
 
 The look is **neon cyber on a void-black field**. The brand mark is a magenta heart with cyan circuit traces and a single ECG complex running through it. In the live UI, the heart, the BPM numeral, and the ECG trace tint to the active training zone.
 

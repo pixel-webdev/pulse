@@ -1,6 +1,6 @@
 # PULSE — Live heartbeat sync
 
-Spec for driving the PULSE heart off a Polar chest strap (H10 or any GATT Heart Rate device) so the lub-dub pulse, the glow, and the ECG sweep follow the real heartbeat.
+Spec for driving the PULSE heart off a Polar chest strap (H10 or any GATT Heart Rate device) so the lub-dub pulse, the glow, and the ECG sweep follow the user's real heartbeat.
 
 The visual system, palette, type, and zone hex codes live in `style-guide.md`. This document is the motion and BLE contract. The marketing loop (`heartbeat.mp4`, `heartbeat.gif`, `frames/`) is a fixed 60 BPM showcase — **do not play it as the live heart**. Animate the layered assets in this kit instead.
 
@@ -283,11 +283,11 @@ Do not drive the strip from a pre-rendered video or from the 90-frame PNG sequen
 
 Source: `style-guide.md`. Live UI only — never recolor the launcher icon or the marketing hero.
 
-| Zone | % of max HR | Hex | Default BPM at max 202 |
+| Zone | % of max HR | Hex | Example BPM at max 202 |
 |---|---|---|---|
-| Rest | < 60% (includes below 50%) | `#3D9BFF` | under 122 |
-| Fat Burn | 60–70% | `#2EE6A6` | 122–141 |
-| Cardio | 70–85% | `#FFB020` | 142–171 |
+| Rest | < 60% (includes below 50%) | `#3D9BFF` | < 121 |
+| Fat Burn | 60–70% | `#2EE6A6` | 121–141 |
+| Cardio | 70–85% | `#FFB020` | 141–172 |
 | Peak | 85–100%+ | `#FF2D6A` | ≥ 172 |
 
 `percent = bpm / maxHr`. Treat values above 100% as Peak.
@@ -302,14 +302,14 @@ maxHr       = userOverride ?: defaultMax
 
 - If Polar (or the user) later supplies a measured or manually entered max, that wins.
 - Clamp a user override to something sane, e.g. 140–220, and persist it.
-- Recalculate zone BPM tables when max changes; do not hard-code 122 / 142 / 172 except as the 202-based defaults shown above (integer-percent bounds: first BPM at 60%, 70%, and 85%).
+- Recalculate zone BPM tables when max changes; do not hard-code example cutovers from one max heart rate.
 - Show the active max somewhere in settings, e.g. `MAX HR 202  ·  220 − AGE`.
 
 This document supersedes the style guide’s 200–300 ms zone lerp for the **live** screen only. Marketing stills can stay snappy.
 
 ### 4.2 Hysteresis
 
-Flicker at a boundary (e.g. 141 ↔ 145) is worse than a slightly late zone change. Stay in the current zone until HR crosses the boundary by **1.5% of max HR** (~3.0 BPM at 202).
+Flicker at a boundary (e.g. 141 ↔ 143) is worse than a slightly late zone change. Stay in the current zone until HR crosses the boundary by **1.5% of max HR** (~3 BPM at 202).
 
 ```
 hys = 0.015 * maxHr
@@ -390,7 +390,7 @@ Under reduced motion:
 | `ecg-line.svg` | Unit PQRST, `currentColor`, viewBox `0 0 1000 400`. Tile / time-map for the scope. |
 | `style-guide.md` | Palette, type (Orbitron / Rajdhani / Inter), zone hex codes, screen layout. |
 | `live-pulse-spec.md` | This contract. |
-| `live-pulse-demo.mp4` | 15 s reference: simulated H10, HR 95 → 148 (Rest → Fat Burn → Cardio at the default max of 202), with RR jitter, 600 ms zone fades, and a 3 s scrolling ECG. Visual target only — not a runtime asset. |
+| `live-pulse-demo.mp4` | 15 s reference: simulated H10, HR 95 → 148, with RR jitter, 600 ms zone fades, and a 3 s scrolling ECG. Visual target only — not a runtime asset. |
 | `_heart-body.svg` | Vector source for the tintable body, if you need another resolution. |
 
 ### Do not use for live sync
@@ -422,8 +422,8 @@ Box(Void) {
 ## 9. Acceptance checks
 
 - At a steady 60 BPM with RR present, you feel a distinct lub then a smaller dub, then a rest, not a sine “breath.”
-- At ~148 BPM (cardio at the default max of 202), the pulse is faster, the two peaks may sit closer (compression), and the ECG strip is visibly denser.
-- Crossing 122, 142, and 172 BPM (at max 202) changes the zone only after hysteresis, then the heart, number, chip, and ECG lerp over ~600 ms.
+- At ~148 BPM the pulse is faster, the two peaks may sit closer (compression), and the ECG strip is visibly denser.
+- Crossing a zone boundary changes the zone only after hysteresis, then the heart, number, chip, and ECG lerp over ~600 ms.
 - Pulling the strap off, or walking out of range, reaches **signal lost** within ~5 s and does not keep inventing confident beats.
 - With “Remove animations” / animator duration scale 0, the heart is static, the BPM number still updates, and zone colors still change.
 - The launcher icon is still the brand magenta/cyan mark.
