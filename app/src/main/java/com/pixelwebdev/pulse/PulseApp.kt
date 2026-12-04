@@ -13,5 +13,7 @@ class PulseApp : Application() {
         graph.recorder.start()
         graph.dailyLogger.start()
         graph.exportScheduler.ensureScheduled()
+        graph.nasScheduler.ensureScheduled()
+        graph.nasWifi.start()
     }
 }

@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,11 +53,13 @@ import com.pixelwebdev.pulse.ui.theme.OrbitronFont
 import com.pixelwebdev.pulse.ui.theme.RajdhaniFont
 import com.pixelwebdev.pulse.ui.theme.PulsePalette
 import com.pixelwebdev.pulse.ui.theme.color
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 data class SettingsUi(
@@ -71,12 +75,29 @@ data class SettingsUi(
     val folderLabel: String? = null,
     val folderNotice: Boolean = false,
     val autoExport: Boolean = false,
+    val nasEnabled: Boolean = false,
+    val nasHost: String = SettingsStore.DEFAULT_NAS_HOST,
+    val nasShare: String = SettingsStore.DEFAULT_NAS_SHARE,
+    val nasFolder: String = SettingsStore.DEFAULT_NAS_FOLDER,
+    val nasLastSyncMs: Long = 0L,
+    val nasLastStatus: String = "",
     val deviceName: String? = null,
     val deviceAddress: String? = null,
     val showDebug: Boolean = BuildConfig.DEBUG,
 )
 
 class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
+    var nasUsername by mutableStateOf("")
+        private set
+    var nasPassword by mutableStateOf("")
+        private set
+    var nasDomain by mutableStateOf("")
+        private set
+    var nasTestResult by mutableStateOf("")
+        private set
+    var nasTesting by mutableStateOf(false)
+        private set
+
     val ui: StateFlow<SettingsUi> = graph.settings.settings
         .map { settings ->
             val max = ZoneMath.maxHeartRate(settings.age)
@@ -93,6 +114,12 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
                 folderLabel = settings.treeLabel,
                 folderNotice = settings.folderNotice,
                 autoExport = settings.autoExport,
+                nasEnabled = settings.nasEnabled,
+                nasHost = settings.nasHost,
+                nasShare = settings.nasShare,
+                nasFolder = settings.nasFolder,
+                nasLastSyncMs = settings.nasLastSyncMs,
+                nasLastStatus = settings.nasLastStatus,
                 deviceName = settings.lastName,
                 deviceAddress = settings.lastAddress,
                 showDebug = BuildConfig.DEBUG,
@@ -126,6 +153,11 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
 
     init {
         viewModelScope.launch { reconcileFolder() }
+        runCatching { graph.nasCredentials.read() }.getOrNull()?.let { saved ->
+            nasUsername = saved.username
+            nasPassword = saved.password
+            nasDomain = saved.domain
+        }
     }
 
     fun useAppStorage() {
@@ -165,6 +197,51 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch {
             graph.settings.setAutoExport(enabled)
             if (enabled) graph.exportScheduler.ensureScheduled() else graph.exportScheduler.cancel()
+            graph.nasScheduler.ensureScheduled()
+        }
+    }
+
+    fun setNasEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            graph.settings.setNasEnabled(enabled)
+            graph.nasScheduler.ensureScheduled()
+        }
+    }
+
+    fun setNasHost(value: String) {
+        viewModelScope.launch { graph.settings.setNasHost(value) }
+    }
+
+    fun setNasShare(value: String) {
+        viewModelScope.launch { graph.settings.setNasShare(value) }
+    }
+
+    fun setNasFolder(value: String) {
+        viewModelScope.launch { graph.settings.setNasFolder(value) }
+    }
+
+    fun changeNasUsername(value: String) {
+        nasUsername = value
+        graph.nasCredentials.write(username = value)
+    }
+
+    fun changeNasPassword(value: String) {
+        nasPassword = value
+        graph.nasCredentials.write(password = value)
+    }
+
+    fun changeNasDomain(value: String) {
+        nasDomain = value
+        graph.nasCredentials.write(domain = value)
+    }
+
+    fun testNas() {
+        if (nasTesting) return
+        viewModelScope.launch {
+            nasTesting = true
+            nasTestResult = ""
+            nasTestResult = withContext(Dispatchers.IO) { graph.nasSync.test() }
+            nasTesting = false
         }
     }
 
@@ -235,6 +312,29 @@ fun SettingsRoute(graph: AppGraph) {
         onChangeFolder = openPicker,
         onAutoExport = viewModel::setAutoExport,
         onExportNow = { viewModel.exportNow { uri -> shareCsv(context, uri, "Export daily log") } },
+        nasSection = {
+            NasSettingsSection(
+                enabled = state.nasEnabled,
+                host = state.nasHost,
+                share = state.nasShare,
+                folder = state.nasFolder,
+                username = viewModel.nasUsername,
+                password = viewModel.nasPassword,
+                domain = viewModel.nasDomain,
+                lastSyncMs = state.nasLastSyncMs,
+                lastStatus = state.nasLastStatus,
+                testResult = viewModel.nasTestResult,
+                testing = viewModel.nasTesting,
+                onEnabled = viewModel::setNasEnabled,
+                onHost = viewModel::setNasHost,
+                onShare = viewModel::setNasShare,
+                onFolder = viewModel::setNasFolder,
+                onUsername = viewModel::changeNasUsername,
+                onPassword = viewModel::changeNasPassword,
+                onDomain = viewModel::changeNasDomain,
+                onTest = viewModel::testNas,
+            )
+        },
         onForget = viewModel::forget,
         onSeed = viewModel::seedDemo,
     )
@@ -254,6 +354,7 @@ fun SettingsScreen(
     onChangeFolder: () -> Unit,
     onAutoExport: (Boolean) -> Unit,
     onExportNow: () -> Unit,
+    nasSection: @Composable () -> Unit,
     onForget: () -> Unit,
     onSeed: () -> Unit,
 ) {
@@ -367,7 +468,9 @@ fun SettingsScreen(
                 fontSize = 13.sp,
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(18.dp))
+        nasSection()
+        Spacer(Modifier.height(18.dp))
         ToggleRow(
             title = "Reduce motion",
             body = "Hold the heart still. The BPM number and zone colors still update.",
@@ -435,7 +538,7 @@ private fun ZoneLine(zone: HeartRateZone, range: String) {
 }
 
 @Composable
-private fun ToggleRow(title: String, body: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, body: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, color = PulsePalette.text, fontSize = 16.sp)

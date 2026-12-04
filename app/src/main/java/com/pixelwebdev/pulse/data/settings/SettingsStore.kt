@@ -5,7 +5,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pixelwebdev.pulse.domain.LogDestination
 import com.pixelwebdev.pulse.domain.ZoneMath
@@ -28,6 +30,13 @@ data class UserSettings(
     val folderNotice: Boolean = false,
     val autoExport: Boolean = false,
     val lastAutoExport: String? = null,
+    val nasEnabled: Boolean = false,
+    val nasHost: String = SettingsStore.DEFAULT_NAS_HOST,
+    val nasShare: String = SettingsStore.DEFAULT_NAS_SHARE,
+    val nasFolder: String = SettingsStore.DEFAULT_NAS_FOLDER,
+    val nasLastSyncMs: Long = 0L,
+    val nasLastStatus: String = "",
+    val nasUploadedDays: Set<String> = emptySet(),
     val lastName: String? = null,
     val lastAddress: String? = null,
 )
@@ -105,6 +114,33 @@ class SettingsStore(context: Context) {
         store.edit { it[Keys.LAST_AUTO] = day.toString() }
     }
 
+    suspend fun setNasEnabled(enabled: Boolean) {
+        store.edit { it[Keys.NAS_ENABLED] = enabled }
+    }
+
+    suspend fun setNasHost(host: String) {
+        store.edit { it[Keys.NAS_HOST] = host }
+    }
+
+    suspend fun setNasShare(share: String) {
+        store.edit { it[Keys.NAS_SHARE] = share }
+    }
+
+    suspend fun setNasFolder(folder: String) {
+        store.edit { it[Keys.NAS_FOLDER] = folder }
+    }
+
+    suspend fun setNasStatus(atMs: Long, status: String) {
+        store.edit {
+            it[Keys.NAS_LAST_SYNC] = atMs
+            it[Keys.NAS_STATUS] = status
+        }
+    }
+
+    suspend fun setNasUploadedDays(days: Set<LocalDate>) {
+        store.edit { prefs -> prefs[Keys.NAS_UPLOADED] = days.map { it.toString() }.toSet() }
+    }
+
     suspend fun rememberDevice(name: String?, address: String) {
         store.edit {
             it[Keys.NAME] = name.orEmpty()
@@ -139,6 +175,13 @@ class SettingsStore(context: Context) {
             folderNotice = this[Keys.FOLDER_NOTICE] ?: false,
             autoExport = this[Keys.AUTO_EXPORT] ?: false,
             lastAutoExport = this[Keys.LAST_AUTO]?.takeIf { it.isNotBlank() },
+            nasEnabled = this[Keys.NAS_ENABLED] ?: false,
+            nasHost = this[Keys.NAS_HOST] ?: DEFAULT_NAS_HOST,
+            nasShare = this[Keys.NAS_SHARE] ?: DEFAULT_NAS_SHARE,
+            nasFolder = this[Keys.NAS_FOLDER] ?: DEFAULT_NAS_FOLDER,
+            nasLastSyncMs = this[Keys.NAS_LAST_SYNC] ?: 0L,
+            nasLastStatus = this[Keys.NAS_STATUS].orEmpty(),
+            nasUploadedDays = this[Keys.NAS_UPLOADED].orEmpty(),
             lastName = name,
             lastAddress = address,
         )
@@ -157,6 +200,13 @@ class SettingsStore(context: Context) {
         val FOLDER_NOTICE = booleanPreferencesKey("folder_notice")
         val AUTO_EXPORT = booleanPreferencesKey("auto_export")
         val LAST_AUTO = stringPreferencesKey("last_auto_export")
+        val NAS_ENABLED = booleanPreferencesKey("nas_enabled")
+        val NAS_HOST = stringPreferencesKey("nas_host")
+        val NAS_SHARE = stringPreferencesKey("nas_share")
+        val NAS_FOLDER = stringPreferencesKey("nas_folder")
+        val NAS_LAST_SYNC = longPreferencesKey("nas_last_sync")
+        val NAS_STATUS = stringPreferencesKey("nas_status")
+        val NAS_UPLOADED = stringSetPreferencesKey("nas_uploaded_days")
         val NAME = stringPreferencesKey("last_name")
         val ADDRESS = stringPreferencesKey("last_address")
     }
@@ -164,5 +214,8 @@ class SettingsStore(context: Context) {
     companion object {
         const val MIN_AGE = 15
         const val MAX_AGE = 80
+        const val DEFAULT_NAS_HOST = ""
+        const val DEFAULT_NAS_SHARE = "Docs"
+        const val DEFAULT_NAS_FOLDER = "Backups/Pulse"
     }
 }

@@ -6,6 +6,10 @@ Age defaults to 18. Max heart rate is `220 − age`, and that age can be changed
 
 ## Changelog
 
+### 1.4.0
+
+Settings adds **Save to NAS (SMB)**. Host, share, and folder start at ``, `Docs`, and `Backups/Pulse`. Username, password, and an optional domain are stored in encrypted preferences backed by the Android keystore, not in the log database. With **Upload to the NAS** on, Pulse sends `pulse-YYYY-MM-DD.csv` on its own: after the midnight CSV export, about once an hour while on Wi-Fi, and again when Wi-Fi reconnects. The same file name is overwritten. Days that never made it across are sent on the next run. **Test connection** reports success or a short error. **Export now** is still there and is not required. The Room database is not wiped on upgrade: schema changes, if any, use an explicit migration. This version does not change one.
+
 ### 1.3.0
 
 Settings has a **Log file location** section. **Save logs to** is App storage (the default; the CSV stays inside Pulse) or Phone folder, which opens Android’s folder picker and keeps a persistable permission. The chosen folder is shown, for example `Documents › PULSE`, with **Change**. If that permission is lost, Pulse falls back to App storage and says so. **Auto-export daily CSV at midnight** writes `pulse-YYYY-MM-DD.csv` for the previous day into that folder and replaces the file if it runs again. It uses WorkManager, not an exact alarm and not a wake lock. If the phone is off at midnight, the next run writes every missed day. **Export now** writes today’s file, then opens the share sheet so you can pick Proton Drive or another app. Proton Drive does not appear in the folder picker, so it cannot be the automatic destination. The heart-rate database on the phone is unchanged, and nothing is encrypted differently.
@@ -26,11 +30,11 @@ Default age is 18. The application id is `com.pixelwebdev.pulse`.
 
 ## Install the debug APK
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk` after a local build. Version 1.3.0 is also published with this project as `Pulse-1.3.0.apk`. It upgrades 1.2.0 in place because the application id is unchanged.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk` after a local build. Version 1.4.0 is also published with this project as `Pulse-1.4.0.apk`. It upgrades 1.3.0 in place because the application id and the debug signing key are unchanged.
 
 Android will warn that the app is not from the Play Store. That is expected for a personal sideload.
 
-1. Copy `Pulse-1.3.0.apk` onto the phone (USB, or a file you send yourself).
+1. Copy `Pulse-1.4.0.apk` onto the phone (USB, or a file you send yourself).
 2. On the phone, open the APK from the Files app (or from the notification if you downloaded it).
 3. If Android says the install is blocked, open **Settings → Apps → Special app access → Install unknown apps** and allow the app you used to open the file (Files, Chrome, or Drive). Then tap the APK again.
 4. On the "App blocked to protect your device" screen, tap **More details** (or the menu) and then **Install anyway**. Play Protect shows this for any APK that did not come from the Play Store.
@@ -129,6 +133,6 @@ The PULSE kit is applied. The style guide and source files are in `design/pulse/
 
 ## Privacy
 
-Pulse does not declare the internet permission. `android:allowBackup` is false, so Android will not upload the workout database to cloud backup. Sessions live in a Room database named `pulse.db` in the app's private storage.
+`android:allowBackup` is false, so Android will not upload the workout database to cloud backup. Sessions and the daily log live in a Room database named `pulse.db` in the app's private storage. Pulse declares the internet permission only so it can reach an SMB share on the local network when **Upload to the NAS** is on. That copy uses the same daily file names. NAS sign-in is kept in encrypted preferences and is not written into the database, the CSV, or the log.
 
 Pulse is a training log, not a medical device.

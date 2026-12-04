@@ -45,7 +45,6 @@ abstract class PulseDatabase : RoomDatabase() {
         fun create(context: Context): PulseDatabase =
             Room.databaseBuilder(context, PulseDatabase::class.java, "pulse.db")
                 .addMigrations(MIGRATION_1_2)
-                .fallbackToDestructiveMigration()
                 .build()
     }
 }

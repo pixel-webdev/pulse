@@ -19,6 +19,13 @@ class DailyCsvExportWorker(
             if (graph.settings.current().autoExport) {
                 graph.exportScheduler.scheduleNextMidnight()
             }
+            if (graph.settings.current().nasEnabled) {
+                try {
+                    graph.nasSync.sync(LocalDate.now())
+                } catch (_: Exception) {
+                    graph.nasScheduler.enqueueNow()
+                }
+            }
             Result.success()
         } catch (_: Exception) {
             Result.retry()
