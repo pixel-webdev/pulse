@@ -18,6 +18,8 @@ data class UserSettings(
     val simulator: Boolean = false,
     val autoReconnect: Boolean = true,
     val reduceMotion: Boolean = false,
+    val allDay: Boolean = true,
+    val keepDays: Int = 0,
     val lastName: String? = null,
     val lastAddress: String? = null,
 )
@@ -49,6 +51,14 @@ class SettingsStore(context: Context) {
         store.edit { it[Keys.REDUCE_MOTION] = enabled }
     }
 
+    suspend fun setAllDay(enabled: Boolean) {
+        store.edit { it[Keys.ALL_DAY] = enabled }
+    }
+
+    suspend fun setKeepDays(days: Int) {
+        store.edit { it[Keys.KEEP_DAYS] = days.coerceAtLeast(0) }
+    }
+
     suspend fun rememberDevice(name: String?, address: String) {
         store.edit {
             it[Keys.NAME] = name.orEmpty()
@@ -71,6 +81,8 @@ class SettingsStore(context: Context) {
             simulator = this[Keys.SIMULATOR] ?: false,
             autoReconnect = this[Keys.AUTO] ?: true,
             reduceMotion = this[Keys.REDUCE_MOTION] ?: false,
+            allDay = this[Keys.ALL_DAY] ?: true,
+            keepDays = (this[Keys.KEEP_DAYS] ?: 0).coerceAtLeast(0),
             lastName = name,
             lastAddress = address,
         )
@@ -81,6 +93,8 @@ class SettingsStore(context: Context) {
         val SIMULATOR = booleanPreferencesKey("simulator")
         val AUTO = booleanPreferencesKey("auto_reconnect")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+        val ALL_DAY = booleanPreferencesKey("all_day")
+        val KEEP_DAYS = intPreferencesKey("keep_days")
         val NAME = stringPreferencesKey("last_name")
         val ADDRESS = stringPreferencesKey("last_address")
     }

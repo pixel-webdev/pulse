@@ -2,6 +2,7 @@ package com.pixelwebdev.pulse.data.db
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -103,4 +104,28 @@ interface SessionDao {
 
     @Query("SELECT COUNT(*) FROM sessions WHERE source = 'demo'")
     suspend fun demoCount(): Int
+}
+
+@Dao
+interface DailyDao {
+    @Query("SELECT DISTINCT day FROM daily_samples ORDER BY day DESC")
+    fun observeDays(): Flow<List<String>>
+
+    @Query("SELECT * FROM daily_samples WHERE day = :day ORDER BY timestamp ASC")
+    fun observeDay(day: String): Flow<List<DailySampleEntity>>
+
+    @Query("SELECT * FROM daily_samples WHERE day = :day ORDER BY timestamp ASC")
+    suspend fun day(day: String): List<DailySampleEntity>
+
+    @Query("SELECT * FROM daily_samples ORDER BY timestamp ASC")
+    suspend fun all(): List<DailySampleEntity>
+
+    @Query("SELECT DISTINCT day FROM daily_samples")
+    suspend fun days(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(sample: DailySampleEntity): Long
+
+    @Query("DELETE FROM daily_samples WHERE day IN (:days)")
+    suspend fun deleteDays(days: List<String>)
 }

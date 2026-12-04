@@ -1,7 +1,9 @@
 package com.pixelwebdev.pulse.ui.live
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -27,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +75,14 @@ fun LiveRoute(graph: AppGraph, onOpenSession: (Long) -> Unit) {
         ActivityResultContracts.StartActivityForResult(),
     ) {
         viewModel.onAction(LiveAction.PermissionsUpdated)
+    }
+    val notifications = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(state.allDay) {
+        if (state.allDay && Build.VERSION.SDK_INT >= 33) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
     LiveScreen(
         state = state,

@@ -49,3 +49,21 @@ data class SampleEntity(
     val zone: String,
     val rr: String,
 )
+
+@Entity(
+    tableName = "daily_samples",
+    indices = [
+        Index(value = ["epochSecond"], unique = true),
+        Index("day"),
+    ],
+)
+data class DailySampleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val day: String,
+    val epochSecond: Long,
+    val timestamp: Long,
+    val bpm: Int,
+    val rr: String,
+    val zone: String,
+    val sessionId: Long?,
+)

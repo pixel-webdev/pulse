@@ -1,6 +1,7 @@
 package com.pixelwebdev.pulse
 
 import android.content.Context
+import com.pixelwebdev.pulse.data.daily.DailyLogger
 import com.pixelwebdev.pulse.data.db.PulseDatabase
 import com.pixelwebdev.pulse.data.demo.DemoSeeder
 import com.pixelwebdev.pulse.data.export.CsvExporter
@@ -14,6 +15,7 @@ class AppGraph(context: Context) {
     val database: PulseDatabase = PulseDatabase.create(appContext)
     val monitor = HeartRateMonitor(appContext, settings)
     val recorder = WorkoutRecorder(database, monitor, settings)
+    val dailyLogger = DailyLogger(appContext, database, monitor, settings, recorder)
     val seeder = DemoSeeder(database)
     val exporter = CsvExporter(appContext, database)
 }

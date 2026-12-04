@@ -11,5 +11,6 @@ class PulseApp : Application() {
         graph = AppGraph(this)
         graph.monitor.start()
         graph.recorder.start()
+        graph.dailyLogger.start()
     }
 }

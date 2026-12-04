@@ -51,6 +51,8 @@ data class SettingsUi(
     val autoReconnect: Boolean = true,
     val simulator: Boolean = false,
     val reduceMotion: Boolean = false,
+    val allDay: Boolean = true,
+    val keepDays: Int = 0,
     val deviceName: String? = null,
     val deviceAddress: String? = null,
     val showDebug: Boolean = BuildConfig.DEBUG,
@@ -67,6 +69,8 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
                 autoReconnect = settings.autoReconnect,
                 simulator = settings.simulator,
                 reduceMotion = settings.reduceMotion,
+                allDay = settings.allDay,
+                keepDays = settings.keepDays,
                 deviceName = settings.lastName,
                 deviceAddress = settings.lastAddress,
                 showDebug = BuildConfig.DEBUG,
@@ -88,6 +92,14 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun setReduceMotion(enabled: Boolean) {
         viewModelScope.launch { graph.settings.setReduceMotion(enabled) }
+    }
+
+    fun setAllDay(enabled: Boolean) {
+        viewModelScope.launch { graph.settings.setAllDay(enabled) }
+    }
+
+    fun setKeepDays(days: Int) {
+        viewModelScope.launch { graph.settings.setKeepDays(days) }
     }
 
     fun forget() {
@@ -117,6 +129,8 @@ fun SettingsRoute(graph: AppGraph) {
         onAutoReconnect = viewModel::setAutoReconnect,
         onSimulator = viewModel::setSimulator,
         onReduceMotion = viewModel::setReduceMotion,
+        onAllDay = viewModel::setAllDay,
+        onKeepDays = viewModel::setKeepDays,
         onForget = viewModel::forget,
         onSeed = viewModel::seedDemo,
     )
@@ -129,6 +143,8 @@ fun SettingsScreen(
     onAutoReconnect: (Boolean) -> Unit,
     onSimulator: (Boolean) -> Unit,
     onReduceMotion: (Boolean) -> Unit,
+    onAllDay: (Boolean) -> Unit,
+    onKeepDays: (Int) -> Unit,
     onForget: () -> Unit,
     onSeed: () -> Unit,
 ) {
@@ -155,6 +171,27 @@ fun SettingsScreen(
         ZoneLine(HeartRateZone.CARDIO, "${state.bounds.cardioStarts}–${state.bounds.peakStarts - 1}")
         ZoneLine(HeartRateZone.PEAK, "${state.bounds.peakStarts}+")
         Spacer(Modifier.height(16.dp))
+        ToggleRow(
+            title = "Record all day while connected",
+            body = "Save every reading while the strap is connected, even when a workout is not running. A low-priority notification keeps the link alive with the screen off.",
+            checked = state.allDay,
+            onChecked = onAllDay,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text("Keep daily logs", color = PulsePalette.text, fontSize = 16.sp)
+        Text(
+            if (state.keepDays <= 0) "Forever" else "${state.keepDays} days",
+            color = PulsePalette.muted,
+            fontSize = 13.sp,
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Forever", 7 to "7", 30 to "30", 90 to "90").forEach { (days, label) ->
+                androidx.compose.material3.TextButton(onClick = { onKeepDays(days) }) {
+                    Text(label, color = if (state.keepDays == days) PulsePalette.cyan else PulsePalette.muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         ToggleRow(
             title = "Reduce motion",
             body = "Hold the heart still. The BPM number and zone colors still update.",

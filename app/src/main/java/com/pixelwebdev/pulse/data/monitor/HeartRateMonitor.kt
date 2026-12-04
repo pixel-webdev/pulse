@@ -36,7 +36,7 @@ enum class ConnectionStatus {
     Reconnecting,
 }
 
-data class ChartPoint(val t: Long, val bpm: Int)
+data class ChartPoint(val t: Long, val bpm: Int, val inWorkout: Boolean = false)
 
 data class DiscoveredDevice(val name: String?, val address: String, val rssi: Int)
 
@@ -87,6 +87,9 @@ class HeartRateMonitor(
     private var latestSettings = UserSettings()
     private var sawSimulator = false
 
+    @Volatile
+    var suppressAutoReconnect: Boolean = false
+
     private val bluetoothReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
@@ -115,7 +118,7 @@ class HeartRateMonitor(
         refreshRadio()
         scope.launch {
             val current = settings.current()
-            if (!current.simulator && current.autoReconnect && current.lastAddress != null && permissionsGranted()) {
+            if (!suppressAutoReconnect && !current.simulator && current.autoReconnect && current.lastAddress != null && permissionsGranted()) {
                 connect(current.lastAddress, current.lastName)
             }
         }
@@ -170,6 +173,7 @@ class HeartRateMonitor(
     }
 
     fun connect(address: String, name: String?) {
+        suppressAutoReconnect = false
         if (!permissionsGranted()) {
             _state.update { it.copy(statusMessage = "Allow Bluetooth, then Pulse will connect.") }
             return
@@ -211,6 +215,22 @@ class HeartRateMonitor(
                     statusMessage = null,
                 )
             }
+        }
+    }
+
+    /** Stop the radio without forgetting the strap. Used when all-day recording is stopped. */
+    fun releaseConnection() {
+        suppressAutoReconnect = true
+        ble.disconnect()
+        _state.update {
+            it.copy(
+                connection = ConnectionStatus.Idle,
+                batteryPercent = null,
+                reading = null,
+                chart = emptyList(),
+                statusMessage = null,
+                devices = emptyList(),
+            )
         }
     }
 
@@ -257,7 +277,7 @@ class HeartRateMonitor(
                 )
             }
         }
-        if (incoming.autoReconnect && incoming.lastAddress != null && permissionsGranted()) {
+        if (!suppressAutoReconnect && incoming.autoReconnect && incoming.lastAddress != null && permissionsGranted()) {
             val snapshot = _state.value
             val busy = snapshot.connection == ConnectionStatus.Connected ||
                 snapshot.connection == ConnectionStatus.Connecting ||

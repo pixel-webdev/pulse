@@ -2,6 +2,7 @@ package com.pixelwebdev.pulse.ui.nav
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Settings
@@ -21,6 +22,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.pixelwebdev.pulse.AppGraph
+import com.pixelwebdev.pulse.ui.log.DailyLogRoute
+import com.pixelwebdev.pulse.ui.log.DayDetailRoute
 import com.pixelwebdev.pulse.ui.history.HistoryRoute
 import com.pixelwebdev.pulse.ui.history.SessionDetailRoute
 import com.pixelwebdev.pulse.ui.live.LiveRoute
@@ -31,7 +34,8 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 private val tabs = listOf(
     Tab("live", "Live", Icons.Filled.Favorite),
-    Tab("history", "History", Icons.Filled.DateRange),
+    Tab("log", "Log", Icons.Filled.DateRange),
+    Tab("history", "History", Icons.AutoMirrored.Filled.List),
     Tab("settings", "Settings", Icons.Filled.Settings),
 )
 
@@ -80,10 +84,19 @@ fun PulseRoot(graph: AppGraph, startScreen: String) {
             composable("live") {
                 LiveRoute(graph) { id -> nav.navigate("session/$id") }
             }
+            composable("log") {
+                DailyLogRoute(graph) { day -> nav.navigate("day/$day") }
+            }
             composable("history") {
                 HistoryRoute(graph) { id -> nav.navigate("session/$id") }
             }
             composable("settings") { SettingsRoute(graph) }
+            composable("day/{day}") { entry ->
+                val day = entry.arguments?.getString("day")
+                if (day != null) {
+                    DayDetailRoute(graph, day, onBack = { nav.popBackStack() })
+                }
+            }
             composable("session/{id}") { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull()
                 if (id != null) {

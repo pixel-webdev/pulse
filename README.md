@@ -1,79 +1,90 @@
-# PULSE
+# Pulse
 
-PULSE is an Android heart-rate monitor for a Polar chest strap (H10, H9, or any strap that uses the standard Bluetooth Heart Rate Service). It shows the live beat and stores workouts on the phone. There is no account and no network access. The database never leaves the device.
+Pulse is a private heart-rate monitor. It talks to a Polar chest strap (H10, H9, or any strap that uses the standard Bluetooth Heart Rate Service), shows the live beat, and stores workouts on the phone. There is no account and no network access. The database never leaves the device.
 
 Age defaults to 18. Max heart rate is `220 − age`, and that age can be changed in Settings.
 
-![Live heart rate](docs/screenshots/live.png)
+## Changelog
 
-![Workout history](docs/screenshots/history.png)
+### 1.2.0
 
-<p align="center">
-  <img src="design/pulse/icon-512.png" width="128" alt="PULSE app icon">
-  &nbsp;&nbsp;
-  <img src="design/pulse/hero-heart.png" width="160" alt="PULSE hero heart">
-</p>
+All-day logging. With **Record all day while connected** on (the default), every reading is stored while the strap is connected, not only during a workout. A low-priority notification (`PULSE is recording · 72 bpm`) keeps the link up with the screen off. Stop ends recording. A brief drop reconnects without writing a second row for the same second. The Log tab lists each local day (time recorded, min, average, max, a resting estimate, and time in zone) and a full-day chart with workout samples marked. Export one day or every day as CSV. **Keep daily logs** can be Forever (the default), 7, 30, or 90 days. Turn the toggle off to match 1.1.1, where only a started workout is recorded in the background.
 
-![Design sheet](design/pulse/preview.png)
+The foreground service does not hold a wake lock. Between Bluetooth notifications the CPU can sleep. The ongoing cost is the radio and a low-priority notification, not a bright screen. Expect more battery use on days you wear the strap for hours than on workout-only days.
 
-Built with Kotlin and Jetpack Compose (`minSdk` 26, Android 8.0 and newer). Version **1.1.1**. Application ID: `com.pixelwebdev.pulse`.
+### 1.1.1
 
-## Install
+Default age is 18. The application id is `com.pixelwebdev.pulse`.
 
-Sideload the APK from this repository’s [Releases](https://github.com/pixel-webdev/pulse/releases) page (start with **v1.1.1**). Android will warn that the app is not from the Play Store. That is expected for a personal sideload.
+![Live heart rate with the debug simulator](docs/screenshots/live.png)
 
-1. On your phone, download `Pulse-1.1.1.apk` from the release.
-2. Open the file in the Files app (or from the download notification).
-3. If Android blocks the install, go to **Settings → Apps → Special app access → Install unknown apps** and allow the app you used to open the file (Files, Chrome, or Drive). Then open the APK again.
-4. If Play Protect shows “App blocked to protect your device,” tap **More details** and **Install anyway**.
-5. Open **PULSE**.
-6. Allow **Nearby devices** (Android 12 and later) or **Location** (Android 11 and earlier). Location is only required so older Android versions can scan for Bluetooth devices. PULSE does not read GPS.
-7. Allow notifications if asked. The workout notification is what keeps recording going with the screen off.
+![Workout history seeded from the simulator](docs/screenshots/history.png)
 
-The v1.1.1 APK is a **debug** build, signed with the Android debug certificate, so the Play Protect warning is expected. Because the application ID is now `com.pixelwebdev.pulse`, this install is a new app, separate from earlier test builds.
+## Install the debug APK
+
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk` after a local build. Version 1.2.0 is also published with this project as `Pulse-1.2.0.apk`. It upgrades 1.1.1 in place because the application id is unchanged.
+
+Android will warn that the app is not from the Play Store. That is expected for a personal sideload.
+
+1. Copy `Pulse-1.2.0.apk` onto the phone (USB, or a file you send yourself).
+2. On the phone, open the APK from the Files app (or from the notification if you downloaded it).
+3. If Android says the install is blocked, open **Settings → Apps → Special app access → Install unknown apps** and allow the app you used to open the file (Files, Chrome, or Drive). Then tap the APK again.
+4. On the "App blocked to protect your device" screen, tap **More details** (or the menu) and then **Install anyway**. Play Protect shows this for any APK that did not come from the Play Store.
+5. Open **Pulse**.
+6. Allow **Nearby devices** (Android 12 and later) or **Location** (Android 11 and earlier). Location is only required so older Android versions can scan for Bluetooth devices. Pulse does not read GPS.
+7. Allow notifications if asked. That notification is what keeps all-day logging, and workouts, alive with the screen off.
+
+The app targets Android 8.0 and newer (`minSdk 26`).
 
 ## Pair the Polar strap
 
-PULSE uses the standard Heart Rate Profile: service `0x180D` and Heart Rate Measurement `0x2A37`. You do not pair the strap in Android’s Bluetooth settings. A system pairing can get in the way.
+The H10 and H9 speak the standard Heart Rate Profile. Pulse connects to service `0x180D` and subscribes to Heart Rate Measurement `0x2A37`. You do not pair the strap in Android's Bluetooth settings. A system pairing can even get in the way.
 
 1. Moisten the electrode pads and fasten the strap snugly just below the chest, with the logo upright. The sensor wakes when it detects skin. A small blink means it is on.
-2. If a watch is already connected, disconnect it. An H10 can keep two BLE links; an H9 can keep one, so it will not advertise while a watch holds it.
-3. In PULSE, tap **Scan for strap** and choose the Polar device.
-4. PULSE remembers that address and reconnects the next time it opens, as long as **Reconnect automatically** is on in Settings and Bluetooth permission is still granted.
-5. Strap battery appears when the device exposes the standard Battery Service (`0x180F`). The H10 does. The H9 often does not, so a missing percentage is normal.
+2. If a watch is already connected, disconnect it. The H10 can keep two BLE links. The H9 can keep one, so it will not advertise while a watch holds it.
+3. In Pulse, tap **Scan for strap** and choose the device named like `Polar H10` or `Polar H9` plus its id.
+4. Pulse remembers that address and reconnects the next time it opens, as long as **Reconnect automatically** is on in Settings and Bluetooth permission is still granted.
+5. Battery percentage appears when the strap exposes the standard Battery Service (`0x180F`). The H10 does. The H9 often does not, so a missing percentage is normal.
 
 If nothing shows up: wet the electrodes again, toggle phone Bluetooth, and make sure the strap is not connected to a watch. On Android 11 and earlier, location services must be switched on for the scan. That is an Android restriction, not a location log.
 
-## Features
+## A workout
 
-- A live screen with a large BPM number, a heart that pulses on each real beat (from RR intervals, or `60 / BPM` when a packet has none), zone colors that fade smoothly, and a scrolling ECG line.
-- Workout recording in a foreground service, so samples keep arriving with the screen off or the app in the background. Duration excludes paused time. Time in zone ignores gaps longer than 2.5 seconds so a dropped link does not inflate a zone.
-- History stored locally in a Room database, with a detail view, zone times, RR intervals, and CSV export through the Android share sheet.
-- Strap battery when the hardware reports it.
-- A debug heart-rate simulator and a **Reduce motion** setting.
-- Max heart rate is editable in Settings (zones are percentages of that maximum). The default age is 18, so the default max is 202 (`220 − 18`). A workout keeps the max heart rate it started with.
+**Start workout** begins a session. Pause and stop are on the live screen and on the notification. The notification is a foreground service, so samples keep arriving with the screen off or the app in the background. Duration excludes paused time. Average heart rate is the mean of the samples. Time in zone closes each interval when the next beat arrives, and ignores gaps longer than 2.5 seconds so a dropped link does not inflate a zone.
+
+Stop the workout and it shows up under History. Open a session for the full chart, zone times, and RR intervals. **Share** writes a CSV and hands it to the Android share sheet. Delete removes that session from the phone.
+
+## Daily log
+
+With **Record all day while connected** on, Pulse writes one row per second (timestamp, bpm, and RR intervals when the strap sends them) for as long as the strap stays connected. Days are local calendar days. The Log tab shows time recorded, min, average, max, a resting estimate (the lowest 60-second average, or the lowest beat if the day is shorter), and time in each zone. Open a day for the full chart. Magenta dots are samples that also belong to a workout. Workouts stay in History as their own sessions.
+
+**Export** on a day, or **Export all**, uses the same CSV style as a workout, with an `in_workout` column. **Keep daily logs** in Settings is Forever unless you pick 7, 30, or 90 days. Older days are removed the next time a sample is stored.
+
+Turn the toggle off and Pulse behaves as in 1.1.1: the foreground service runs only after **Start workout**.
 
 ## Zones
 
-Zones use integer division `(bpm × 100) / max`.
+Zones are a percentage of max heart rate, using integer division `(bpm × 100) / max`.
 
-| Zone | Percent of max | At age 18 (max 202) | Color |
-| --- | --- | --- | --- |
-| Rest | 50–60% (slower stays here) | under 122 bpm | `#3D9BFF` |
-| Fat burn | 60–70% | 122–141 bpm | `#2EE6A6` |
-| Cardio | 70–85% | 142–171 bpm | `#FFB020` |
-| Peak | 85–100% | 172 bpm and up | `#FF2D6A` |
+| Zone | Percent of max | At age 18 (max 202) |
+| --- | --- | --- |
+| Rest | 50–60% (slower stays here) | under 122 bpm |
+| Fat burn | 60–70% | 122–141 bpm |
+| Cardio | 70–85% | 142–171 bpm |
+| Peak | 85–100% | 172 bpm and up |
 
-The live BPM number, zone chip, and ECG line take the active zone color. The hero heart stays the brand magenta-and-cyan mark. Kcal is not shown: there is no body weight on the phone, so a calorie estimate would be a guess.
+The live BPM number and the ECG sweep use that zone color. The hero heart stays the brand magenta and cyan mark. Kcal is not shown: there is no body weight on the phone, so a calorie estimate would be a guess.
 
-Palette: magenta `#FF2D6A`, cyan `#00E8FF`, background `#05070C`. Fonts are Orbitron, Rajdhani, and Inter (bundled; SIL Open Font License text is in `third_party/`).
+Change age in Settings and the thresholds update. A workout keeps the max heart rate it started with.
+
+RR intervals are recorded when the strap sets the RR flag in the measurement packet. They are stored in milliseconds (the spec sends them in units of 1/1024 second).
 
 ## Debug simulator
 
-On debug builds, Settings includes a **Debug** section.
+Settings → **Debug** is visible on debug builds.
 
-- **Simulate heart rate** streams a workout-style curve, RR intervals, and a battery reading, with no strap. A **SIM** chip stays on the live screen so a fake session is obvious.
-- **Add demo workouts** inserts two finished sessions if they are not already there.
+- **Simulate heart rate** streams a kettlebell-style curve, RR intervals, and a 76% battery, with no strap. A **SIM** chip stays on the live screen so a fake session is obvious.
+- **Add demo workouts** inserts two finished sessions (kettlebell complexes, weighted vest walk) if they are not already there.
 
 Turn the simulator off before a real session, or the recording will be the fake curve.
 
@@ -87,18 +98,31 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-There are 46 unit tests for heart-rate packet parsing (including RR intervals), zone math at the default age of 18, beat scheduling, and session accounting. They do not need a device or a strap.
+Unit tests cover 8-bit and 16-bit Heart Rate Measurement packets, RR intervals, energy-expended offset, sensor contact, zone boundaries (including the default age of 18), time-in-zone accounting, daily grouping across midnight, the one-row-per-second throttle, resting and zone stats, and log retention. They do not need a device.
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-Designer source and the motion spec live in `design/pulse/`. Runtime copies use package `com.pixelwebdev.pulse` (see `app/src/main/java/com/pixelwebdev/pulse/`).
+Headless emulator framebuffers often come back black. The screenshots above were taken from the running app by launching it with a `capture` extra, which draws the window into a PNG under the app's external files directory:
+
+```bash
+adb shell am start -n com.pixelwebdev.pulse/.MainActivity --ez simulate true --es screen live --es capture live
+adb shell am start -n com.pixelwebdev.pulse/.MainActivity --ez seed true --es screen history --es capture history
+```
+
+## Designer assets
+
+The PULSE kit is applied. The style guide and source files are in `design/pulse/`. Runtime copies:
+
+- Palette and type: `app/src/main/java/com/pixelwebdev/pulse/ui/theme/PulseTheme.kt`
+- Live heart: `heart_body.png` and `heart_glow.png`, tinted to the zone. The brand `hero_heart.png` is not the live heart.
+- Reference loop: `app/src/main/res/raw/heartbeat.mp4` is a fixed 60 BPM clip and is not played. Each beat is scheduled from the strap's RR intervals (or `60 / BPM` when a packet has none), with a lub at 70 ms and a smaller dub at 230 ms. The ECG is a 3 second scrolling trace of `ecg_line.svg`.
+- Motion spec: `design/pulse/live-pulse-spec.md`.
+- Adaptive icon: `ic_launcher_foreground.png` over `ic_launcher_background.png`
+- Notification icon (white silhouette): `app/src/main/res/drawable/ic_stat_heart.xml`
+- Type: Orbitron 500/700, Rajdhani 500/600/700, and Inter 400/500/600 under `res/font`. Licenses are in `third_party/`.
 
 ## Privacy
 
-PULSE does not declare the internet permission. `android:allowBackup` is false, so Android will not upload the workout database to cloud backup. Sessions live in a Room database in the app’s private storage.
+Pulse does not declare the internet permission. `android:allowBackup` is false, so Android will not upload the workout database to cloud backup. Sessions live in a Room database named `pulse.db` in the app's private storage.
 
-PULSE is a training log, not a medical device.
-
-## License
-
-This repository does not include a license.
+Pulse is a training log, not a medical device.

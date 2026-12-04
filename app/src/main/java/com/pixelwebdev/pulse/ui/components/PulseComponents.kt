@@ -289,6 +289,13 @@ fun HeartRateChart(
                     join = StrokeJoin.Round,
                 ),
             )
+            visible.filter { it.inWorkout }.forEach { point ->
+                drawCircle(
+                    color = PulsePalette.magenta,
+                    radius = 3.dp.toPx(),
+                    center = Offset(x(point.t), y(point.bpm)),
+                )
+            }
         }
     }
 }

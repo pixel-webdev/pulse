@@ -50,6 +50,7 @@ data class LiveUiState(
     val needsBlePermission: Boolean = false,
     val needsLocation: Boolean = false,
     val reduceMotion: Boolean = false,
+    val allDay: Boolean = true,
     val readingAtMs: Long? = null,
     val savedName: String? = null,
     val savedAddress: String? = null,
@@ -110,6 +111,7 @@ class LiveViewModel(private val graph: AppGraph) : ViewModel() {
                         monitor.permissionsGranted &&
                         !BlePermissions.locationReadyForScan(graph.appContext),
                     reduceMotion = settings.reduceMotion,
+                    allDay = settings.allDay,
                     readingAtMs = monitor.reading?.timestampMs,
                     savedName = monitor.savedName,
                     savedAddress = monitor.savedAddress,
@@ -149,10 +151,14 @@ class LiveViewModel(private val graph: AppGraph) : ViewModel() {
         when (action) {
             LiveAction.Scan -> graph.monitor.startScan()
             LiveAction.StopScan -> graph.monitor.stopScan()
-            is LiveAction.Connect -> graph.monitor.connect(action.address, action.name)
+            is LiveAction.Connect -> {
+                graph.dailyLogger.allowRecording()
+                graph.monitor.connect(action.address, action.name)
+            }
             LiveAction.Reconnect -> {
                 val state = graph.monitor.state.value
                 val address = state.savedAddress ?: return
+                graph.dailyLogger.allowRecording()
                 graph.monitor.connect(address, state.savedName)
             }
             LiveAction.Disconnect -> graph.monitor.disconnect()

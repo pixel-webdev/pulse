@@ -40,13 +40,50 @@ class RecordingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+        if (action == ACTION_LOG_STOP) {
+            logging = false
+            scope.launch {
+                graph().dailyLogger.stopFromUser()
+                if (graph().recorder.workout.value == null) {
+                    ServiceCompat.stopForeground(this@RecordingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                } else {
+                    refreshNotification()
+                }
+            }
+            return START_STICKY
+        }
         if (action == ACTION_STOP) {
             scope.launch {
                 graph().recorder.stop()
-                ServiceCompat.stopForeground(this@RecordingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (graph().dailyLogger.active) {
+                    refreshNotification()
+                } else {
+                    ServiceCompat.stopForeground(this@RecordingService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
-            return START_NOT_STICKY
+            return if (graph().dailyLogger.active) START_STICKY else START_NOT_STICKY
+        }
+        if (action == ACTION_LOG_END) {
+            logging = false
+            if (graph().recorder.workout.value == null) {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            refreshNotification()
+            return START_STICKY
+        }
+        if (action == ACTION_LOG) {
+            logging = true
+            promoteToForeground()
+            scope.launch {
+                graph().monitor.ensureConnection()
+                refreshNotification()
+            }
+            observe()
+            return START_STICKY
         }
         promoteToForeground()
         scope.launch {
@@ -56,7 +93,14 @@ class RecordingService : Service() {
                 ACTION_RESUME -> recorder.resume()
                 else -> {
                     graph().monitor.ensureConnection()
-                    recorder.startOrContinue()
+                    val allDayRestart = action == null && graph().settings.current().allDay
+                    val openWorkout = graph().database.sessions().openSession()
+                    if (allDayRestart && openWorkout == null) {
+                        logging = true
+                        graph().dailyLogger.allowRecording()
+                    } else {
+                        recorder.startOrContinue()
+                    }
                 }
             }
             refreshNotification()
@@ -69,6 +113,7 @@ class RecordingService : Service() {
         observeJob?.cancel()
         graph().recorder.serviceRunning = false
         running = false
+        logging = false
         scope.cancel()
         super.onDestroy()
     }
@@ -101,7 +146,11 @@ class RecordingService : Service() {
 
     private fun buildNotification(placeholder: Boolean): Notification {
         val workout = graph().recorder.workout.value
+        val loggingOnly = workout == null && graph().dailyLogger.active
         val bpm = graph().monitor.state.value.reading?.bpm
+        if (loggingOnly) {
+            return loggingNotification(bpm)
+        }
         val text = when {
             placeholder && workout == null -> "Starting workout"
             workout == null -> "Workout ended"
@@ -128,17 +177,11 @@ class RecordingService : Service() {
             getString(R.string.action_stop),
             servicePending(ACTION_STOP),
         ).build()
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_heart)
             .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(open)
+            .setContentIntent(openApp())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setColor(0xFF00E8FF.toInt())
@@ -146,6 +189,34 @@ class RecordingService : Service() {
             .addAction(stopAction)
             .build()
     }
+
+    private fun loggingNotification(bpm: Int?): Notification {
+        val text = bpm?.let { "PULSE is recording · $it bpm" } ?: "Waiting for the strap"
+        val stop = NotificationCompat.Action.Builder(
+            R.drawable.ic_stat_heart,
+            getString(R.string.action_stop),
+            servicePending(ACTION_LOG_STOP),
+        ).build()
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_heart)
+            .setContentTitle(getString(R.string.notification_logging_title))
+            .setContentText(text)
+            .setContentIntent(openApp())
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setColor(0xFF00E8FF.toInt())
+            .addAction(stop)
+            .build()
+    }
+
+    private fun openApp(): PendingIntent =
+        PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     private fun servicePending(action: String): PendingIntent {
         val intent = Intent(this, RecordingService::class.java).setAction(action)
@@ -188,10 +259,32 @@ class RecordingService : Service() {
         const val ACTION_PAUSE = "com.pixelwebdev.pulse.PAUSE"
         const val ACTION_RESUME = "com.pixelwebdev.pulse.RESUME"
         const val ACTION_STOP = "com.pixelwebdev.pulse.STOP"
+        const val ACTION_LOG = "com.pixelwebdev.pulse.LOG"
+        const val ACTION_LOG_STOP = "com.pixelwebdev.pulse.LOG_STOP"
+        const val ACTION_LOG_END = "com.pixelwebdev.pulse.LOG_END"
 
         @Volatile
         var running: Boolean = false
             private set
+
+        @Volatile
+        var logging: Boolean = false
+
+        fun startLogging(context: Context) {
+            val intent = Intent(context, RecordingService::class.java).setAction(ACTION_LOG)
+            if (running) {
+                context.startService(intent)
+            } else {
+                androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            }
+        }
+
+        fun stopLogging(context: Context) {
+            logging = false
+            if (!running) return
+            val intent = Intent(context, RecordingService::class.java).setAction(ACTION_LOG_END)
+            context.startService(intent)
+        }
 
         fun start(context: Context) {
             val intent = Intent(context, RecordingService::class.java).setAction(ACTION_START)

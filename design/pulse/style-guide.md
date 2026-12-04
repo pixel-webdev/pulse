@@ -129,7 +129,7 @@ A still of this layout is on the right of `preview.png`.
 ## Regeneration
 
 ```bash
-python3 /workspace/hr-app-art/build_kit.py
+python3 build_kit.py
 ```
 
 Requires `rsvg-convert` (librsvg), `ffmpeg`, Python 3 with Pillow and NumPy, and the Orbitron, Rajdhani, and Inter faces (already present on this machine under `/usr/share/fonts/truetype/sand-box/google/`).

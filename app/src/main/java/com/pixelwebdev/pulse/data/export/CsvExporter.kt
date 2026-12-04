@@ -6,9 +6,13 @@ import com.pixelwebdev.pulse.data.db.PulseDatabase
 import com.pixelwebdev.pulse.domain.CsvFormatter
 import com.pixelwebdev.pulse.domain.CsvSample
 import com.pixelwebdev.pulse.domain.CsvWorkout
+import com.pixelwebdev.pulse.domain.DailyLog
+import com.pixelwebdev.pulse.domain.DayReading
 import com.pixelwebdev.pulse.domain.HeartRateZone
 import com.pixelwebdev.pulse.domain.RrCodec
+import com.pixelwebdev.pulse.domain.ZoneMath
 import com.pixelwebdev.pulse.domain.ZoneTimes
+import java.time.LocalDate
 import java.io.File
 
 class CsvExporter(
@@ -49,4 +53,43 @@ class CsvExporter(
         file.writeText(csv)
         return FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
     }
+
+    suspend fun exportDay(day: String, age: Int): android.net.Uri? {
+        val samples = database.daily().day(day)
+        if (samples.isEmpty()) return null
+        val maxHr = ZoneMath.maxHeartRate(age)
+        val csv = DailyLog.formatDay(
+            readings = samples.map { it.toReading() },
+            day = LocalDate.parse(day),
+            maxHr = maxHr,
+            age = age,
+        )
+        return write("pulse-day-$day.csv", csv)
+    }
+
+    suspend fun exportAllDays(age: Int): android.net.Uri? {
+        val samples = database.daily().all()
+        if (samples.isEmpty()) return null
+        val maxHr = ZoneMath.maxHeartRate(age)
+        val grouped = samples.map { it.toReading() to it.day }
+            .groupBy { it.second }
+            .mapKeys { LocalDate.parse(it.key) }
+            .mapValues { (_, rows) -> rows.map { it.first } }
+        val csv = DailyLog.formatAll(grouped, maxHr, age)
+        return write("pulse-all-days.csv", csv)
+    }
+
+    private fun write(name: String, csv: String): android.net.Uri {
+        val dir = File(appContext.cacheDir, "exports").apply { mkdirs() }
+        val file = File(dir, name)
+        file.writeText(csv)
+        return FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+    }
 }
+
+private fun com.pixelwebdev.pulse.data.db.DailySampleEntity.toReading() = DayReading(
+    timestampMs = timestamp,
+    bpm = bpm,
+    rrMs = RrCodec.decode(rr),
+    inWorkout = sessionId != null,
+)

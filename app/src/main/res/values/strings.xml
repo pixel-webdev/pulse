@@ -20,6 +20,9 @@
     <string name="notification_channel">Workout recording</string>
     <string name="notification_channel_description">Current heart rate while a workout is recording with the screen off.</string>
     <string name="notification_title">Pulse workout</string>
+    <string name="notification_logging_title">PULSE is recording</string>
+    <string name="tab_log">Log</string>
+    <string name="action_export_all">Export all days</string>
     <string name="bpm_unit">bpm</string>
     <string name="simulated_chip">Simulated</string>
     <string name="disclaimer">Pulse is a training log, not a medical device.</string>
