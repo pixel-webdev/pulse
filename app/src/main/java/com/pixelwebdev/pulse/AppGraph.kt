@@ -8,6 +8,7 @@ import com.pixelwebdev.pulse.data.export.CsvExporter
 import com.pixelwebdev.pulse.data.export.DailyCsvExport
 import com.pixelwebdev.pulse.data.export.DailyExportScheduler
 import com.pixelwebdev.pulse.data.export.LogFileWriter
+import com.pixelwebdev.pulse.data.nas.HomeWifiProbe
 import com.pixelwebdev.pulse.data.nas.NasCredentialStore
 import com.pixelwebdev.pulse.data.nas.NasScheduler
 import com.pixelwebdev.pulse.data.nas.NasSync
@@ -29,7 +30,8 @@ class AppGraph(context: Context) {
     val dailyExport = DailyCsvExport(appContext, database, settings, logFiles)
     val exportScheduler = DailyExportScheduler(appContext, settings)
     val nasCredentials = NasCredentialStore(appContext)
-    val nasSync = NasSync(database, settings, nasCredentials, dailyExport)
+    val homeWifi = HomeWifiProbe(appContext, settings)
+    val nasSync = NasSync(database, settings, nasCredentials, dailyExport, homeWifi)
     val nasScheduler = NasScheduler(appContext, settings)
     val nasWifi = NasWifiWatcher(appContext, settings, nasScheduler)
 }

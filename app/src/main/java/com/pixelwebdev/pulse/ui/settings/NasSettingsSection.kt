@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -32,7 +35,10 @@ fun NasSettingsSection(
     folder: String,
     username: String,
     password: String,
+    passwordSaved: Boolean,
     domain: String,
+    homeSsid: String,
+    homeMessage: String,
     lastSyncMs: Long,
     lastStatus: String,
     testResult: String,
@@ -43,7 +49,9 @@ fun NasSettingsSection(
     onFolder: (String) -> Unit,
     onUsername: (String) -> Unit,
     onPassword: (String) -> Unit,
+    onPasswordCommit: () -> Unit,
     onDomain: (String) -> Unit,
+    onUseHomeWifi: () -> Unit,
     onTest: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
@@ -69,13 +77,36 @@ fun NasSettingsSection(
         Spacer(Modifier.height(8.dp))
         NasField("Username", username, onUsername)
         Spacer(Modifier.height(8.dp))
-        NasField("Password", password, onPassword, password = true)
+        NasField(
+            "Password",
+            password,
+            onPassword,
+            password = true,
+            placeholder = if (passwordSaved && password.isEmpty()) "Saved" else null,
+            onCommit = onPasswordCommit,
+        )
         Spacer(Modifier.height(8.dp))
         NasField("Domain", domain, onDomain, placeholder = "Optional")
         Spacer(Modifier.height(8.dp))
+        Text(
+            if (homeSsid.isBlank()) "Home Wi-Fi is not set" else "Home Wi-Fi  $homeSsid",
+            color = PulsePalette.text,
+            fontSize = 14.sp,
+        )
+        if (homeMessage.isNotBlank()) {
+            Text(homeMessage, color = PulsePalette.muted, fontSize = 13.sp)
+        }
+        Button(
+            onClick = onUseHomeWifi,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = PulsePalette.surfaceHigh,
+                contentColor = PulsePalette.neonCyan,
+            ),
+        ) { Text("Use current Wi-Fi as home") }
+        Spacer(Modifier.height(8.dp))
         ToggleRow(
             title = "Upload to the NAS",
-            body = "After the midnight export, again about once an hour on Wi-Fi, and as soon as Wi-Fi reconnects. The same day’s file is replaced. Missed days are sent later.",
+            body = "Sends the daily CSV only on the saved home Wi-Fi, after the midnight export, about once an hour, and when that Wi-Fi reconnects. The same day's file is replaced. Missed days are sent later.",
             checked = enabled,
             onChecked = onEnabled,
         )
@@ -117,16 +148,23 @@ private fun NasField(
     onValue: (String) -> Unit,
     password: Boolean = false,
     placeholder: String? = null,
+    onCommit: (() -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValue,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { state -> if (!state.isFocused) onCommit?.invoke() },
         label = { Text(label) },
         placeholder = placeholder?.let { hint -> { Text(hint, color = PulsePalette.textMuted) } },
         singleLine = true,
         visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
+            imeAction = if (password) ImeAction.Done else ImeAction.Next,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onCommit?.invoke() }),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = PulsePalette.text,
             unfocusedTextColor = PulsePalette.text,

@@ -28,7 +28,11 @@ class DailyCsvExportWorker(
             }
             Result.success()
         } catch (_: Exception) {
-            Result.retry()
+            if (runAttemptCount >= MAX_ATTEMPTS - 1) Result.failure() else Result.retry()
         }
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 3
     }
 }

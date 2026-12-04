@@ -32,7 +32,7 @@ class LogFileWriter(context: Context) {
             try {
                 writeTree(uri, fileName, csv)
                 return LogWriteResult(writeCache(fileName, csv), permissionLost = false)
-            } catch (_: SecurityException) {
+            } catch (_: Exception) {
                 return LogWriteResult(writeApp(fileName, csv), permissionLost = true)
             }
         }

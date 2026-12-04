@@ -58,6 +58,8 @@ class SmbTransfer {
         val config = SmbConfig.builder()
             .withTimeout(20, TimeUnit.SECONDS)
             .withSoTimeout(20, TimeUnit.SECONDS)
+            .withSigningRequired(true)
+            .withEncryptData(true)
             .build()
         val password = secrets.password.toCharArray()
         SMBClient(config).use { client ->

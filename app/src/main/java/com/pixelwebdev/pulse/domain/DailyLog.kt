@@ -154,7 +154,7 @@ object DailyLog {
     ): String {
         val builder = StringBuilder()
         fun meta(key: String, value: String) {
-            builder.append("# ").append(key).append(',').append(value).append('\n')
+            builder.append("# ").append(key).append(',').append(CsvSafety.field(value)).append('\n')
         }
         meta("kind", "day")
         meta("day", day)
@@ -186,12 +186,12 @@ object DailyLog {
     ) {
         val elapsed = (reading.timestampMs - startMs) / 1000.0
         val rr = reading.rrMs.joinToString(" ") { "%.1f".format(Locale.US, it) }
-        builder.append(day).append(',')
-        builder.append("%.1f".format(Locale.US, elapsed)).append(',')
-        builder.append(iso.format(Instant.ofEpochMilli(reading.timestampMs))).append(',')
-        builder.append(reading.bpm).append(',')
-        builder.append(ZoneMath.zoneFor(reading.bpm, maxHr).name).append(',')
-        builder.append(rr).append(',')
-        builder.append(if (reading.inWorkout) "1" else "0").append('\n')
+        builder.append(CsvSafety.field(day)).append(',')
+        builder.append(CsvSafety.field("%.1f".format(Locale.US, elapsed))).append(',')
+        builder.append(CsvSafety.field(iso.format(Instant.ofEpochMilli(reading.timestampMs)))).append(',')
+        builder.append(CsvSafety.field(reading.bpm.toString())).append(',')
+        builder.append(CsvSafety.field(ZoneMath.zoneFor(reading.bpm, maxHr).name)).append(',')
+        builder.append(CsvSafety.field(rr)).append(',')
+        builder.append(CsvSafety.field(if (reading.inWorkout) "1" else "0")).append('\n')
     }
 }

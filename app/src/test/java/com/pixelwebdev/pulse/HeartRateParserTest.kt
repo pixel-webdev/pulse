@@ -145,8 +145,19 @@ class HeartRateParserTest {
     }
 
     @Test
-    fun rrFlagWithNoIntervalsIsRejected() {
-        assertNull(HeartRateParser.parse(byteArrayOf(0x10, 60)))
+    fun rrFlagWithNoIntervalsIsAccepted() {
+        val measurement = HeartRateParser.parse(byteArrayOf(0x10, 60))
+        requireNotNull(measurement)
+        assertEquals(60, measurement.bpm)
+        assertTrue(measurement.rrIntervalsMs.isEmpty())
+    }
+
+    @Test
+    fun bpmAboveTheSaneRangeIsClamped() {
+        // 1000 = 0x03E8, little-endian. Above MAX_BPM.
+        val measurement = HeartRateParser.parse(byteArrayOf(0x01, 0xE8.toByte(), 0x03))
+        requireNotNull(measurement)
+        assertEquals(HeartRateParser.MAX_BPM, measurement.bpm)
     }
 
     @Test

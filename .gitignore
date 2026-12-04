@@ -10,7 +10,7 @@ captures/
 *.apk
 *.aab
 *.keystore
-!docs/screenshots/*.png
 *.jks
 *.p12
 keystore.properties
+!docs/screenshots/*.png

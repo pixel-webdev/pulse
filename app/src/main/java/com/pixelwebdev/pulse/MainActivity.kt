@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import com.pixelwebdev.pulse.domain.CaptureNames
 import com.pixelwebdev.pulse.ui.nav.PulseRoot
 import com.pixelwebdev.pulse.ui.theme.PulseTheme
 import kotlinx.coroutines.launch
@@ -24,28 +25,36 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(0xFF05070C.toInt()),
         )
         val graph = (application as PulseApp).graph
-        val simulate = intent.getBooleanExtra(EXTRA_SIMULATE, false)
-        val seed = intent.getBooleanExtra(EXTRA_SEED, false)
-        val screen = intent.getStringExtra(EXTRA_SCREEN) ?: "live"
-        val capture = intent.getStringExtra(EXTRA_CAPTURE)
-        if (capture != null) {
+        val debugLaunch = if (BuildConfig.DEBUG) readDebugLaunch() else DebugLaunch()
+        if (debugLaunch.capture != null) {
             // Headless emulator GPUs often present a blank framebuffer. Software
             // rendering lets the debug capture draw the Compose tree into a bitmap.
             window.setFlags(0, WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         }
-        if (simulate || seed) {
+        if (debugLaunch.simulate || debugLaunch.seed) {
             runBlocking {
-                if (simulate) graph.settings.setSimulator(true)
-                if (seed) graph.seeder.seed()
+                if (debugLaunch.simulate) graph.settings.setSimulator(true)
+                if (debugLaunch.seed) graph.seeder.seed()
             }
         }
         lifecycleScope.launch { graph.recorder.finalizeAbandoned() }
         setContent {
             PulseTheme {
-                PulseRoot(graph = graph, startScreen = screen)
+                PulseRoot(graph = graph, startScreen = debugLaunch.screen)
             }
         }
-        capture?.let { name -> scheduleCapture(name) }
+        debugLaunch.capture?.let { name -> scheduleCapture(name) }
+    }
+
+    private fun readDebugLaunch(): DebugLaunch {
+        val requested = intent.getStringExtra(EXTRA_SCREEN) ?: "live"
+        val screen = if (requested in SCREENS) requested else "live"
+        return DebugLaunch(
+            simulate = intent.getBooleanExtra(EXTRA_SIMULATE, false),
+            seed = intent.getBooleanExtra(EXTRA_SEED, false),
+            screen = screen,
+            capture = CaptureNames.safe(intent.getStringExtra(EXTRA_CAPTURE)),
+        )
     }
 
     /** Debug hook so a headless emulator can save the rendered window. */
@@ -69,5 +78,13 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_SCREEN = "screen"
         const val EXTRA_CAPTURE = "capture"
         private const val TAG = "Pulse"
+        private val SCREENS = setOf("live", "log", "history", "settings")
     }
 }
+
+private data class DebugLaunch(
+    val simulate: Boolean = false,
+    val seed: Boolean = false,
+    val screen: String = "live",
+    val capture: String? = null,
+)

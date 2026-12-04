@@ -98,11 +98,11 @@ class DailyLogTest {
             maxHr = maxHr,
             age = 18,
         )
-        assertTrue(csv.contains("# day,2026-12-04"))
-        assertTrue(csv.contains("# age,18"))
-        assertTrue(csv.contains("# max_hr,202"))
+        assertTrue(csv.contains("# day,\"2026-12-04\""))
+        assertTrue(csv.contains("# age,\"18\""))
+        assertTrue(csv.contains("# max_hr,\"202\""))
         assertTrue(csv.contains("day,elapsed_s,timestamp_utc,bpm,zone,rr_ms,in_workout"))
-        assertTrue(csv.contains(",0\n"))
-        assertTrue(csv.contains(",1\n"))
+        assertTrue(csv.contains(",\"0\"\n"))
+        assertTrue(csv.contains(",\"1\"\n"))
     }
 }

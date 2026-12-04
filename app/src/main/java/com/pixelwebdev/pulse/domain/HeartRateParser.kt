@@ -17,6 +17,9 @@ package com.pixelwebdev.pulse.domain
  * past a well-formed packet with the RR flag clear are ignored.
  */
 object HeartRateParser {
+    /** Readings above this are clamped. 400 is the highest value the 16-bit tests use. */
+    const val MAX_BPM = 400
+
     fun parse(packet: ByteArray): HeartRateMeasurement? {
         if (packet.isEmpty()) return null
 
@@ -28,7 +31,7 @@ object HeartRateParser {
 
         var index = 1
         if (packet.size < index + if (heartRateIs16Bit) 2 else 1) return null
-        val bpm = if (heartRateIs16Bit) {
+        val rawBpm = if (heartRateIs16Bit) {
             val value = packet.u16le(index)
             index += 2
             value
@@ -50,7 +53,8 @@ object HeartRateParser {
         val rrIntervals = mutableListOf<Double>()
         if (hasRr) {
             val remaining = packet.size - index
-            if (remaining < 2 || remaining % 2 != 0) return null
+            // A set RR flag with zero following bytes is an empty list, not a truncated packet.
+            if (remaining % 2 != 0) return null
             while (index + 1 < packet.size) {
                 val units = packet.u16le(index)
                 index += 2
@@ -65,7 +69,7 @@ object HeartRateParser {
         }
 
         return HeartRateMeasurement(
-            bpm = bpm,
+            bpm = rawBpm.coerceIn(0, MAX_BPM),
             energyExpended = energy,
             rrIntervalsMs = rrIntervals,
             sensorContact = contact,

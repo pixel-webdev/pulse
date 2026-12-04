@@ -60,12 +60,12 @@ object CsvFormatter {
     fun format(workout: CsvWorkout): String {
         val builder = StringBuilder()
         fun meta(key: String, value: String) {
-            builder.append("# ").append(key).append(',').append(value).append('\n')
+            builder.append("# ").append(key).append(',').append(CsvSafety.field(value)).append('\n')
         }
         meta("athlete", workout.athlete)
         meta("age", workout.age.toString())
         meta("max_hr", workout.maxHeartRate.toString())
-        meta("title", workout.title.replace(',', ' '))
+        meta("title", workout.title)
         meta("started_utc", iso.format(Instant.ofEpochMilli(workout.startedAtMs)))
         meta("elapsed_s", "%.1f".format(Locale.US, workout.elapsedMs / 1000.0))
         meta("avg_bpm", workout.avgBpm.toString())
@@ -75,7 +75,7 @@ object CsvFormatter {
         meta("fat_burn_s", "%.1f".format(Locale.US, workout.zones.fatBurnMs / 1000.0))
         meta("cardio_s", "%.1f".format(Locale.US, workout.zones.cardioMs / 1000.0))
         meta("peak_s", "%.1f".format(Locale.US, workout.zones.peakMs / 1000.0))
-        meta("device", (workout.deviceName ?: "").replace(',', ' '))
+        meta("device", workout.deviceName ?: "")
         meta("source", workout.source)
         builder.append("elapsed_s,timestamp_utc,bpm,zone,rr_ms\n")
         workout.samples.forEach { sample ->
@@ -83,15 +83,15 @@ object CsvFormatter {
             val rr = sample.rrIntervalsMs.joinToString(" ") { value ->
                 "%.1f".format(Locale.US, value)
             }
-            builder.append("%.1f".format(Locale.US, elapsed))
+            builder.append(CsvSafety.field("%.1f".format(Locale.US, elapsed)))
             builder.append(',')
-            builder.append(iso.format(Instant.ofEpochMilli(sample.timestampMs)))
+            builder.append(CsvSafety.field(iso.format(Instant.ofEpochMilli(sample.timestampMs))))
             builder.append(',')
-            builder.append(sample.bpm)
+            builder.append(CsvSafety.field(sample.bpm.toString()))
             builder.append(',')
-            builder.append(sample.zone.name)
+            builder.append(CsvSafety.field(sample.zone.name))
             builder.append(',')
-            builder.append(rr)
+            builder.append(CsvSafety.field(rr))
             builder.append('\n')
         }
         return builder.toString()

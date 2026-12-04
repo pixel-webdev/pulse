@@ -31,9 +31,12 @@ data class UserSettings(
     val autoExport: Boolean = false,
     val lastAutoExport: String? = null,
     val nasEnabled: Boolean = false,
-    val nasHost: String = SettingsStore.DEFAULT_NAS_HOST,
-    val nasShare: String = SettingsStore.DEFAULT_NAS_SHARE,
-    val nasFolder: String = SettingsStore.DEFAULT_NAS_FOLDER,
+    val nasHost: String = "",
+    val nasShare: String = "",
+    val nasFolder: String = "",
+    val nasHomeSsid: String = "",
+    val nasHomeBssid: String = "",
+    val nasHomeCidr: String = "",
     val nasLastSyncMs: Long = 0L,
     val nasLastStatus: String = "",
     val nasUploadedDays: Set<String> = emptySet(),
@@ -130,6 +133,14 @@ class SettingsStore(context: Context) {
         store.edit { it[Keys.NAS_FOLDER] = folder }
     }
 
+    suspend fun setHomeWifi(ssid: String, bssid: String, cidr: String) {
+        store.edit {
+            it[Keys.NAS_HOME_SSID] = ssid
+            it[Keys.NAS_HOME_BSSID] = bssid
+            it[Keys.NAS_HOME_CIDR] = cidr
+        }
+    }
+
     suspend fun setNasStatus(atMs: Long, status: String) {
         store.edit {
             it[Keys.NAS_LAST_SYNC] = atMs
@@ -176,9 +187,12 @@ class SettingsStore(context: Context) {
             autoExport = this[Keys.AUTO_EXPORT] ?: false,
             lastAutoExport = this[Keys.LAST_AUTO]?.takeIf { it.isNotBlank() },
             nasEnabled = this[Keys.NAS_ENABLED] ?: false,
-            nasHost = this[Keys.NAS_HOST] ?: DEFAULT_NAS_HOST,
-            nasShare = this[Keys.NAS_SHARE] ?: DEFAULT_NAS_SHARE,
-            nasFolder = this[Keys.NAS_FOLDER] ?: DEFAULT_NAS_FOLDER,
+            nasHost = this[Keys.NAS_HOST].orEmpty(),
+            nasShare = this[Keys.NAS_SHARE].orEmpty(),
+            nasFolder = this[Keys.NAS_FOLDER].orEmpty(),
+            nasHomeSsid = this[Keys.NAS_HOME_SSID].orEmpty(),
+            nasHomeBssid = this[Keys.NAS_HOME_BSSID].orEmpty(),
+            nasHomeCidr = this[Keys.NAS_HOME_CIDR].orEmpty(),
             nasLastSyncMs = this[Keys.NAS_LAST_SYNC] ?: 0L,
             nasLastStatus = this[Keys.NAS_STATUS].orEmpty(),
             nasUploadedDays = this[Keys.NAS_UPLOADED].orEmpty(),
@@ -204,6 +218,9 @@ class SettingsStore(context: Context) {
         val NAS_HOST = stringPreferencesKey("nas_host")
         val NAS_SHARE = stringPreferencesKey("nas_share")
         val NAS_FOLDER = stringPreferencesKey("nas_folder")
+        val NAS_HOME_SSID = stringPreferencesKey("nas_home_ssid")
+        val NAS_HOME_BSSID = stringPreferencesKey("nas_home_bssid")
+        val NAS_HOME_CIDR = stringPreferencesKey("nas_home_cidr")
         val NAS_LAST_SYNC = longPreferencesKey("nas_last_sync")
         val NAS_STATUS = stringPreferencesKey("nas_status")
         val NAS_UPLOADED = stringSetPreferencesKey("nas_uploaded_days")
@@ -214,8 +231,5 @@ class SettingsStore(context: Context) {
     companion object {
         const val MIN_AGE = 15
         const val MAX_AGE = 80
-        const val DEFAULT_NAS_HOST = ""
-        const val DEFAULT_NAS_SHARE = "Docs"
-        const val DEFAULT_NAS_FOLDER = "Backups/Pulse"
     }
 }

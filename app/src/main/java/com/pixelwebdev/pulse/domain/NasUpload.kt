@@ -34,6 +34,17 @@ object NasUpload {
         return if (dir.isEmpty()) name else "$dir\\$name"
     }
 
+    /** Reject traversal and absolute paths. An empty folder means the share root. */
+    fun folderError(folder: String): String? {
+        val trimmed = folder.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith('/') || trimmed.startsWith('\\') || trimmed.contains(':')) {
+            return "Folder must be a relative path"
+        }
+        if (trimmed.split('/', '\\').any { it == ".." }) return "Folder cannot contain .."
+        return null
+    }
+
     /** Cumulative SMB directories, parents first, so a missing tree can be created in order. */
     fun folderSegments(folder: String): List<String> {
         val parts = folder.split('/', '\\').filter { it.isNotBlank() }

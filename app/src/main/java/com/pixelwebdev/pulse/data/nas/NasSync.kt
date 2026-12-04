@@ -3,6 +3,7 @@ package com.pixelwebdev.pulse.data.nas
 import com.pixelwebdev.pulse.data.db.PulseDatabase
 import com.pixelwebdev.pulse.data.export.DailyCsvExport
 import com.pixelwebdev.pulse.data.settings.SettingsStore
+import com.pixelwebdev.pulse.domain.HomeDecision
 import com.pixelwebdev.pulse.domain.NasUpload
 import java.time.LocalDate
 
@@ -11,10 +12,14 @@ class NasSync(
     private val settings: SettingsStore,
     private val credentials: NasCredentialStore,
     private val dailyExport: DailyCsvExport,
+    private val home: HomeGate,
     private val transfer: SmbTransfer = SmbTransfer(),
 ) {
     suspend fun test(): String {
+        gateMessage()?.let { return it }
         val prefs = settings.current()
+        val folderError = NasUpload.folderError(prefs.nasFolder)
+        if (folderError != null) return folderError
         val secrets = credentials.read()
         val missing = missingFields(prefs.nasHost, prefs.nasShare, secrets)
         if (missing != null) return missing
@@ -29,6 +34,15 @@ class NasSync(
     suspend fun sync(today: LocalDate) {
         val prefs = settings.current()
         if (!prefs.nasEnabled) return
+        gateMessage()?.let { message ->
+            settings.setNasStatus(System.currentTimeMillis(), message)
+            return
+        }
+        val folderError = NasUpload.folderError(prefs.nasFolder)
+        if (folderError != null) {
+            settings.setNasStatus(System.currentTimeMillis(), folderError)
+            return
+        }
         val secrets = credentials.read()
         val missing = missingFields(prefs.nasHost, prefs.nasShare, secrets)
         if (missing != null) {
@@ -59,6 +73,12 @@ class NasSync(
             settings.setNasStatus(System.currentTimeMillis(), describeNasFailure(error))
             throw NasTransferException(describeNasFailure(error))
         }
+    }
+
+    private suspend fun gateMessage(): String? = when (home.decision()) {
+        HomeDecision.ALLOW -> null
+        HomeDecision.NOT_CONFIGURED -> "Home Wi-Fi is not set"
+        HomeDecision.NOT_HOME -> "Not on the home Wi-Fi"
     }
 
     private fun missingFields(host: String, share: String, secrets: NasSecrets): String? = when {

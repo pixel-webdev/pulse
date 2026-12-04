@@ -154,11 +154,11 @@ class SessionAccumulatorTest {
                 ),
             ),
         )
-        assertTrue(csv.contains("# athlete,user"))
-        assertTrue(csv.contains("# age,18"))
-        assertTrue(csv.contains("# max_hr,202"))
+        assertTrue(csv.contains("# athlete,\"user\""))
+        assertTrue(csv.contains("# age,\"18\""))
+        assertTrue(csv.contains("# max_hr,\"202\""))
         assertTrue(csv.contains("elapsed_s,timestamp_utc,bpm,zone,rr_ms"))
-        assertTrue(csv.contains(",142,CARDIO,422.5"))
+        assertTrue(csv.contains(",\"142\",\"CARDIO\",\"422.5\""))
         assertTrue(csv.contains("2023-11-14T22:13:20Z") || csv.contains("2023-11-14T22:13:25Z"))
     }
 }

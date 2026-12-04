@@ -1,8 +1,10 @@
 package com.pixelwebdev.pulse.ui.settings
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,9 +78,10 @@ data class SettingsUi(
     val folderNotice: Boolean = false,
     val autoExport: Boolean = false,
     val nasEnabled: Boolean = false,
-    val nasHost: String = SettingsStore.DEFAULT_NAS_HOST,
-    val nasShare: String = SettingsStore.DEFAULT_NAS_SHARE,
-    val nasFolder: String = SettingsStore.DEFAULT_NAS_FOLDER,
+    val nasHost: String = "",
+    val nasShare: String = "",
+    val nasFolder: String = "",
+    val nasHomeSsid: String = "",
     val nasLastSyncMs: Long = 0L,
     val nasLastStatus: String = "",
     val deviceName: String? = null,
@@ -96,6 +99,10 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
     var nasTestResult by mutableStateOf("")
         private set
     var nasTesting by mutableStateOf(false)
+        private set
+    var passwordSaved by mutableStateOf(false)
+        private set
+    var homeWifiMessage by mutableStateOf("")
         private set
 
     val ui: StateFlow<SettingsUi> = graph.settings.settings
@@ -118,6 +125,7 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
                 nasHost = settings.nasHost,
                 nasShare = settings.nasShare,
                 nasFolder = settings.nasFolder,
+                nasHomeSsid = settings.nasHomeSsid,
                 nasLastSyncMs = settings.nasLastSyncMs,
                 nasLastStatus = settings.nasLastStatus,
                 deviceName = settings.lastName,
@@ -153,10 +161,11 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
 
     init {
         viewModelScope.launch { reconcileFolder() }
-        runCatching { graph.nasCredentials.read() }.getOrNull()?.let { saved ->
-            nasUsername = saved.username
-            nasPassword = saved.password
-            nasDomain = saved.domain
+        runCatching {
+            val (username, domain) = graph.nasCredentials.readIdentity()
+            nasUsername = username
+            nasDomain = domain
+            passwordSaved = graph.nasCredentials.hasPassword()
         }
     }
 
@@ -227,7 +236,33 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun changeNasPassword(value: String) {
         nasPassword = value
-        graph.nasCredentials.write(password = value)
+    }
+
+    fun commitNasPassword() {
+        val draft = nasPassword
+        nasPassword = ""
+        if (draft.isEmpty()) return
+        graph.nasCredentials.write(password = draft)
+        passwordSaved = true
+    }
+
+    fun rememberHomeWifi() {
+        viewModelScope.launch {
+            val snapshot = withContext(Dispatchers.IO) { graph.homeWifi.capture() }
+            val cidr = snapshot?.let {
+                com.pixelwebdev.pulse.domain.HomeNetwork.networkCidr(it.ipv4, it.prefixLength)
+            }
+            if (snapshot == null || cidr == null) {
+                homeWifiMessage = "Could not read this Wi-Fi. Allow location and stay connected."
+                return@launch
+            }
+            graph.settings.setHomeWifi(snapshot.ssid, snapshot.bssid, cidr)
+            homeWifiMessage = "Home Wi-Fi saved"
+        }
+    }
+
+    fun homeWifiDenied() {
+        homeWifiMessage = "Location permission is required to read the Wi-Fi name."
     }
 
     fun changeNasDomain(value: String) {
@@ -287,6 +322,11 @@ fun SettingsRoute(graph: AppGraph) {
         val uri = result.data?.data ?: return@rememberLauncherForActivityResult
         viewModel.persistFolder(context, uri, result.data?.flags ?: 0)
     }
+    val wifiPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { granted ->
+        if (granted.values.all { it }) viewModel.rememberHomeWifi() else viewModel.homeWifiDenied()
+    }
     val openPicker = {
         picker.launch(
             Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
@@ -320,7 +360,10 @@ fun SettingsRoute(graph: AppGraph) {
                 folder = state.nasFolder,
                 username = viewModel.nasUsername,
                 password = viewModel.nasPassword,
+                passwordSaved = viewModel.passwordSaved,
                 domain = viewModel.nasDomain,
+                homeSsid = state.nasHomeSsid,
+                homeMessage = viewModel.homeWifiMessage,
                 lastSyncMs = state.nasLastSyncMs,
                 lastStatus = state.nasLastStatus,
                 testResult = viewModel.nasTestResult,
@@ -331,7 +374,15 @@ fun SettingsRoute(graph: AppGraph) {
                 onFolder = viewModel::setNasFolder,
                 onUsername = viewModel::changeNasUsername,
                 onPassword = viewModel::changeNasPassword,
+                onPasswordCommit = viewModel::commitNasPassword,
                 onDomain = viewModel::changeNasDomain,
+                onUseHomeWifi = {
+                    val needed = buildList {
+                        add(Manifest.permission.ACCESS_FINE_LOCATION)
+                        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                    }
+                    wifiPermission.launch(needed.toTypedArray())
+                },
                 onTest = viewModel::testNas,
             )
         },
