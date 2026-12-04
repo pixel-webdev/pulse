@@ -1,5 +1,13 @@
 package com.pixelwebdev.pulse.ui.settings
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -20,7 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -32,7 +43,10 @@ import com.pixelwebdev.pulse.AppGraph
 import com.pixelwebdev.pulse.BuildConfig
 import com.pixelwebdev.pulse.data.settings.SettingsStore
 import com.pixelwebdev.pulse.domain.HeartRateZone
+import com.pixelwebdev.pulse.domain.LogDestination
+import com.pixelwebdev.pulse.domain.LogExport
 import com.pixelwebdev.pulse.domain.ZoneMath
+import com.pixelwebdev.pulse.ui.history.shareCsv
 import com.pixelwebdev.pulse.ui.theme.OrbitronFont
 import com.pixelwebdev.pulse.ui.theme.RajdhaniFont
 import com.pixelwebdev.pulse.ui.theme.PulsePalette
@@ -53,6 +67,10 @@ data class SettingsUi(
     val reduceMotion: Boolean = false,
     val allDay: Boolean = true,
     val keepDays: Int = 0,
+    val logDestination: LogDestination = LogDestination.APP,
+    val folderLabel: String? = null,
+    val folderNotice: Boolean = false,
+    val autoExport: Boolean = false,
     val deviceName: String? = null,
     val deviceAddress: String? = null,
     val showDebug: Boolean = BuildConfig.DEBUG,
@@ -71,6 +89,10 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
                 reduceMotion = settings.reduceMotion,
                 allDay = settings.allDay,
                 keepDays = settings.keepDays,
+                logDestination = settings.logDestination,
+                folderLabel = settings.treeLabel,
+                folderNotice = settings.folderNotice,
+                autoExport = settings.autoExport,
                 deviceName = settings.lastName,
                 deviceAddress = settings.lastAddress,
                 showDebug = BuildConfig.DEBUG,
@@ -102,6 +124,65 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch { graph.settings.setKeepDays(days) }
     }
 
+    init {
+        viewModelScope.launch { reconcileFolder() }
+    }
+
+    fun useAppStorage() {
+        viewModelScope.launch { graph.settings.useAppStorage() }
+    }
+
+    fun selectPhoneFolder(openPicker: () -> Unit) {
+        viewModelScope.launch {
+            val prefs = graph.settings.current()
+            val uri = prefs.treeUri?.let(Uri::parse)
+            if (uri != null && graph.logFiles.hasWritePermission(uri)) {
+                graph.settings.useSavedFolder()
+            } else {
+                openPicker()
+            }
+        }
+    }
+
+    fun persistFolder(context: android.content.Context, uri: Uri, flags: Int) {
+        val granted = flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val take = if (granted != 0) {
+            granted
+        } else {
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        }
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, take)
+        } catch (_: SecurityException) {
+            return
+        }
+        val label = runCatching { LogExport.folderLabel(DocumentsContract.getTreeDocumentId(uri)) }
+            .getOrDefault("Selected folder")
+        viewModelScope.launch { graph.settings.setFolder(uri.toString(), label) }
+    }
+
+    fun setAutoExport(enabled: Boolean) {
+        viewModelScope.launch {
+            graph.settings.setAutoExport(enabled)
+            if (enabled) graph.exportScheduler.ensureScheduled() else graph.exportScheduler.cancel()
+        }
+    }
+
+    fun exportNow(onShare: (Uri) -> Unit) {
+        viewModelScope.launch {
+            onShare(graph.dailyExport.exportToday())
+        }
+    }
+
+    private suspend fun reconcileFolder() {
+        val prefs = graph.settings.current()
+        if (prefs.logDestination != LogDestination.FOLDER) return
+        val uri = prefs.treeUri?.let(Uri::parse)
+        if (uri == null || !graph.logFiles.hasWritePermission(uri)) {
+            graph.settings.fallBackToAppStorage()
+        }
+    }
+
     fun forget() {
         graph.monitor.disconnect()
     }
@@ -123,6 +204,24 @@ class SettingsViewModel(private val graph: AppGraph) : ViewModel() {
 fun SettingsRoute(graph: AppGraph) {
     val viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(graph))
     val state by viewModel.ui.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        viewModel.persistFolder(context, uri, result.data?.flags ?: 0)
+    }
+    val openPicker = {
+        picker.launch(
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+                )
+            },
+        )
+    }
     SettingsScreen(
         state = state,
         onAge = viewModel::setAge,
@@ -131,6 +230,11 @@ fun SettingsRoute(graph: AppGraph) {
         onReduceMotion = viewModel::setReduceMotion,
         onAllDay = viewModel::setAllDay,
         onKeepDays = viewModel::setKeepDays,
+        onAppStorage = viewModel::useAppStorage,
+        onPhoneFolder = { viewModel.selectPhoneFolder(openPicker) },
+        onChangeFolder = openPicker,
+        onAutoExport = viewModel::setAutoExport,
+        onExportNow = { viewModel.exportNow { uri -> shareCsv(context, uri, "Export daily log") } },
         onForget = viewModel::forget,
         onSeed = viewModel::seedDemo,
     )
@@ -145,6 +249,11 @@ fun SettingsScreen(
     onReduceMotion: (Boolean) -> Unit,
     onAllDay: (Boolean) -> Unit,
     onKeepDays: (Int) -> Unit,
+    onAppStorage: () -> Unit,
+    onPhoneFolder: () -> Unit,
+    onChangeFolder: () -> Unit,
+    onAutoExport: (Boolean) -> Unit,
+    onExportNow: () -> Unit,
     onForget: () -> Unit,
     onSeed: () -> Unit,
 ) {
@@ -190,6 +299,73 @@ fun SettingsScreen(
                     Text(label, color = if (state.keepDays == days) PulsePalette.cyan else PulsePalette.muted)
                 }
             }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Log file location", color = PulsePalette.text, fontFamily = RajdhaniFont, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 18.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Save logs to", color = PulsePalette.text, fontSize = 16.sp)
+        Text(
+            "App storage keeps the CSV inside Pulse. Phone folder copies it into a folder you pick. The database on this phone is unchanged either way.",
+            color = PulsePalette.muted,
+            fontSize = 13.sp,
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onAppStorage) {
+                Text(
+                    "App storage",
+                    color = if (state.logDestination == LogDestination.APP) PulsePalette.cyan else PulsePalette.muted,
+                )
+            }
+            TextButton(onClick = onPhoneFolder) {
+                Text(
+                    "Phone folder",
+                    color = if (state.logDestination == LogDestination.FOLDER) PulsePalette.cyan else PulsePalette.muted,
+                )
+            }
+        }
+        if (state.logDestination == LogDestination.FOLDER && state.folderLabel != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(state.folderLabel, color = PulsePalette.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onChangeFolder) { Text("Change", color = PulsePalette.cyan) }
+            }
+        }
+        if (state.folderNotice) {
+            Text(
+                "That folder permission was lost. Logs are saving to app storage until you choose a folder again.",
+                color = PulsePalette.zoneCardio,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        ToggleRow(
+            title = "Auto-export daily CSV at midnight",
+            body = "Writes the previous day as pulse-YYYY-MM-DD.csv into the chosen folder. If the phone is off at midnight, missed days are written the next time it runs. Running it again replaces that day’s file.",
+            checked = state.autoExport,
+            onChecked = onAutoExport,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onExportNow,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = PulsePalette.surfaceHigh,
+                contentColor = PulsePalette.neonCyan,
+            ),
+        ) { Text("Export now") }
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(PulsePalette.panel)
+                .border(1.dp, PulsePalette.grid, RoundedCornerShape(16.dp))
+                .padding(14.dp),
+        ) {
+            Text(
+                "Proton Drive isn't in Android's folder picker, so PULSE can't save there automatically. Use Export now and choose Proton Drive in the share sheet.",
+                color = PulsePalette.textSecondary,
+                fontSize = 13.sp,
+            )
         }
         Spacer(Modifier.height(12.dp))
         ToggleRow(
@@ -237,7 +413,7 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(20.dp))
         Text(
-            "Workouts stay in a private database on this phone. Nothing is uploaded.",
+            "Heart-rate logs stay in a private database on this phone. A CSV copy can be written to a folder you choose. Nothing is uploaded.",
             color = PulsePalette.muted,
             fontSize = 13.sp,
         )

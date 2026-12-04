@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pixelwebdev.pulse.domain.LogDestination
 import com.pixelwebdev.pulse.domain.ZoneMath
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -20,6 +22,12 @@ data class UserSettings(
     val reduceMotion: Boolean = false,
     val allDay: Boolean = true,
     val keepDays: Int = 0,
+    val logDestination: LogDestination = LogDestination.APP,
+    val treeUri: String? = null,
+    val treeLabel: String? = null,
+    val folderNotice: Boolean = false,
+    val autoExport: Boolean = false,
+    val lastAutoExport: String? = null,
     val lastName: String? = null,
     val lastAddress: String? = null,
 )
@@ -59,6 +67,44 @@ class SettingsStore(context: Context) {
         store.edit { it[Keys.KEEP_DAYS] = days.coerceAtLeast(0) }
     }
 
+    suspend fun setAutoExport(enabled: Boolean) {
+        store.edit { it[Keys.AUTO_EXPORT] = enabled }
+    }
+
+    suspend fun useAppStorage() {
+        store.edit {
+            it[Keys.LOG_DEST] = LogDestination.APP.name
+            it[Keys.FOLDER_NOTICE] = false
+        }
+    }
+
+    suspend fun setFolder(uri: String, label: String) {
+        store.edit {
+            it[Keys.LOG_DEST] = LogDestination.FOLDER.name
+            it[Keys.TREE_URI] = uri
+            it[Keys.TREE_LABEL] = label
+            it[Keys.FOLDER_NOTICE] = false
+        }
+    }
+
+    suspend fun useSavedFolder() {
+        store.edit {
+            it[Keys.LOG_DEST] = LogDestination.FOLDER.name
+            it[Keys.FOLDER_NOTICE] = false
+        }
+    }
+
+    suspend fun fallBackToAppStorage() {
+        store.edit {
+            it[Keys.LOG_DEST] = LogDestination.APP.name
+            it[Keys.FOLDER_NOTICE] = true
+        }
+    }
+
+    suspend fun setLastAutoExport(day: LocalDate) {
+        store.edit { it[Keys.LAST_AUTO] = day.toString() }
+    }
+
     suspend fun rememberDevice(name: String?, address: String) {
         store.edit {
             it[Keys.NAME] = name.orEmpty()
@@ -83,6 +129,16 @@ class SettingsStore(context: Context) {
             reduceMotion = this[Keys.REDUCE_MOTION] ?: false,
             allDay = this[Keys.ALL_DAY] ?: true,
             keepDays = (this[Keys.KEEP_DAYS] ?: 0).coerceAtLeast(0),
+            logDestination = if (this[Keys.LOG_DEST] == LogDestination.FOLDER.name) {
+                LogDestination.FOLDER
+            } else {
+                LogDestination.APP
+            },
+            treeUri = this[Keys.TREE_URI]?.takeIf { it.isNotBlank() },
+            treeLabel = this[Keys.TREE_LABEL]?.takeIf { it.isNotBlank() },
+            folderNotice = this[Keys.FOLDER_NOTICE] ?: false,
+            autoExport = this[Keys.AUTO_EXPORT] ?: false,
+            lastAutoExport = this[Keys.LAST_AUTO]?.takeIf { it.isNotBlank() },
             lastName = name,
             lastAddress = address,
         )
@@ -95,6 +151,12 @@ class SettingsStore(context: Context) {
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
         val ALL_DAY = booleanPreferencesKey("all_day")
         val KEEP_DAYS = intPreferencesKey("keep_days")
+        val LOG_DEST = stringPreferencesKey("log_dest")
+        val TREE_URI = stringPreferencesKey("tree_uri")
+        val TREE_LABEL = stringPreferencesKey("tree_label")
+        val FOLDER_NOTICE = booleanPreferencesKey("folder_notice")
+        val AUTO_EXPORT = booleanPreferencesKey("auto_export")
+        val LAST_AUTO = stringPreferencesKey("last_auto_export")
         val NAME = stringPreferencesKey("last_name")
         val ADDRESS = stringPreferencesKey("last_address")
     }

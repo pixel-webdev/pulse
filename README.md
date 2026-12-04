@@ -6,6 +6,10 @@ Age defaults to 18. Max heart rate is `220 − age`, and that age can be changed
 
 ## Changelog
 
+### 1.3.0
+
+Settings has a **Log file location** section. **Save logs to** is App storage (the default; the CSV stays inside Pulse) or Phone folder, which opens Android’s folder picker and keeps a persistable permission. The chosen folder is shown, for example `Documents › PULSE`, with **Change**. If that permission is lost, Pulse falls back to App storage and says so. **Auto-export daily CSV at midnight** writes `pulse-YYYY-MM-DD.csv` for the previous day into that folder and replaces the file if it runs again. It uses WorkManager, not an exact alarm and not a wake lock. If the phone is off at midnight, the next run writes every missed day. **Export now** writes today’s file, then opens the share sheet so you can pick Proton Drive or another app. Proton Drive does not appear in the folder picker, so it cannot be the automatic destination. The heart-rate database on the phone is unchanged, and nothing is encrypted differently.
+
 ### 1.2.0
 
 All-day logging. With **Record all day while connected** on (the default), every reading is stored while the strap is connected, not only during a workout. A low-priority notification (`PULSE is recording · 72 bpm`) keeps the link up with the screen off. Stop ends recording. A brief drop reconnects without writing a second row for the same second. The Log tab lists each local day (time recorded, min, average, max, a resting estimate, and time in zone) and a full-day chart with workout samples marked. Export one day or every day as CSV. **Keep daily logs** can be Forever (the default), 7, 30, or 90 days. Turn the toggle off to match 1.1.1, where only a started workout is recorded in the background.
@@ -22,11 +26,11 @@ Default age is 18. The application id is `com.pixelwebdev.pulse`.
 
 ## Install the debug APK
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk` after a local build. Version 1.2.0 is also published with this project as `Pulse-1.2.0.apk`. It upgrades 1.1.1 in place because the application id is unchanged.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk` after a local build. Version 1.3.0 is also published with this project as `Pulse-1.3.0.apk`. It upgrades 1.2.0 in place because the application id is unchanged.
 
 Android will warn that the app is not from the Play Store. That is expected for a personal sideload.
 
-1. Copy `Pulse-1.2.0.apk` onto the phone (USB, or a file you send yourself).
+1. Copy `Pulse-1.3.0.apk` onto the phone (USB, or a file you send yourself).
 2. On the phone, open the APK from the Files app (or from the notification if you downloaded it).
 3. If Android says the install is blocked, open **Settings → Apps → Special app access → Install unknown apps** and allow the app you used to open the file (Files, Chrome, or Drive). Then tap the APK again.
 4. On the "App blocked to protect your device" screen, tap **More details** (or the menu) and then **Install anyway**. Play Protect shows this for any APK that did not come from the Play Store.
@@ -61,6 +65,8 @@ With **Record all day while connected** on, Pulse writes one row per second (tim
 **Export** on a day, or **Export all**, uses the same CSV style as a workout, with an `in_workout` column. **Keep daily logs** in Settings is Forever unless you pick 7, 30, or 90 days. Older days are removed the next time a sample is stored.
 
 Turn the toggle off and Pulse behaves as in 1.1.1: the foreground service runs only after **Start workout**.
+
+**Log file location** in Settings can also copy each day to a folder on the phone. App storage is the default. Phone folder uses the system folder picker. Midnight auto-export is off until you turn it on. It does not hold a wake lock: WorkManager runs it in a maintenance window around local midnight, and if the phone was off it catches up the next time that job runs. **Export now** writes today and opens the share sheet.
 
 ## Zones
 
@@ -98,7 +104,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-Unit tests cover 8-bit and 16-bit Heart Rate Measurement packets, RR intervals, energy-expended offset, sensor contact, zone boundaries (including the default age of 18), time-in-zone accounting, daily grouping across midnight, the one-row-per-second throttle, resting and zone stats, and log retention. They do not need a device.
+Unit tests cover 8-bit and 16-bit Heart Rate Measurement packets, RR intervals, energy-expended offset, sensor contact, zone boundaries (including the default age of 18), time-in-zone accounting, daily grouping across midnight, the one-row-per-second throttle, resting and zone stats, log retention, daily CSV file names, midnight catch-up, and overwrite of the same day’s file. They do not need a device.
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 

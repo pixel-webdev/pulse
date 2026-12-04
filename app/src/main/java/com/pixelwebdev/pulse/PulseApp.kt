@@ -12,5 +12,6 @@ class PulseApp : Application() {
         graph.monitor.start()
         graph.recorder.start()
         graph.dailyLogger.start()
+        graph.exportScheduler.ensureScheduled()
     }
 }

@@ -100,10 +100,10 @@ private fun SessionEntity.toDetail(samples: List<SampleEntity>): SessionDetail {
     )
 }
 
-fun shareCsv(context: Context, uri: Uri) {
+fun shareCsv(context: Context, uri: Uri, title: String = "Export workout") {
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/csv")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, "Export workout"))
+    context.startActivity(Intent.createChooser(send, title))
 }
