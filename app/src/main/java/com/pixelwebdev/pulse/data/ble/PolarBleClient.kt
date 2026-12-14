@@ -17,6 +17,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.util.Log
+import com.pixelwebdev.pulse.domain.ConnectGeneration
 import com.pixelwebdev.pulse.domain.HeartRateParser
 import com.pixelwebdev.pulse.domain.SensorContact
 import java.util.ArrayDeque
@@ -56,7 +57,7 @@ class PolarBleClient(
     private var wantsConnection = false
     private var targetAddress: String? = null
     private var targetName: String? = null
-    private var connectGeneration = 0
+    private val connectGeneration = ConnectGeneration()
     private var directAttempts = 0
     private var passiveConnect = false
     private var lastPassiveAt = 0L
@@ -78,6 +79,7 @@ class PolarBleClient(
 
     fun connect(address: String, name: String?) {
         handler.post {
+            connectGeneration.bump()
             wantsConnection = true
             targetAddress = address
             targetName = name
@@ -105,7 +107,7 @@ class PolarBleClient(
             targetAddress = null
             passiveConnect = false
             directAttempts = 0
-            connectGeneration += 1
+            connectGeneration.bump()
             stopScanOnThread(emit = false)
             closeGatt()
             onEvent(BleEvent.Disconnected(willRetry = false))
@@ -180,7 +182,7 @@ class PolarBleClient(
             return
         }
         onEvent(BleEvent.Connecting(name ?: safeName(device), address))
-        val generation = ++connectGeneration
+        val generation = connectGeneration.bump()
         if (!autoConnect) {
             handler.postDelayed({ onConnectTimeout(generation) }, CONNECT_TIMEOUT_MS)
         }
@@ -200,7 +202,7 @@ class PolarBleClient(
     }
 
     private fun onConnectTimeout(generation: Int) {
-        if (generation != connectGeneration || !wantsConnection) return
+        if (!connectGeneration.isCurrent(generation) || !wantsConnection) return
         if (gatt == null) return
         Log.i(TAG, "Connect timed out")
         closeGatt()
@@ -221,8 +223,11 @@ class PolarBleClient(
             val wait = (PASSIVE_RETRY_MS - (now - lastPassiveAt)).coerceAtLeast(0L)
             lastPassiveAt = now + wait
             onEvent(BleEvent.Disconnected(willRetry = true))
+            val generation = connectGeneration.current
             handler.postDelayed({
-                if (wantsConnection) connectOnThread(address, targetName, autoConnect = true)
+                if (wantsConnection && connectGeneration.isCurrent(generation)) {
+                    connectOnThread(address, targetName, autoConnect = true)
+                }
             }, wait)
             return
         }
@@ -230,16 +235,20 @@ class PolarBleClient(
             passiveConnect = true
             lastPassiveAt = android.os.SystemClock.elapsedRealtime()
             onEvent(BleEvent.Disconnected(willRetry = true))
+            val generation = connectGeneration.current
             handler.post {
-                if (wantsConnection) connectOnThread(address, targetName, autoConnect = true)
+                if (wantsConnection && connectGeneration.isCurrent(generation)) {
+                    connectOnThread(address, targetName, autoConnect = true)
+                }
             }
             return
         }
         val delayMs = 1_000L shl (directAttempts - 1).coerceAtLeast(0).coerceAtMost(3)
         directAttempts += 1
         onEvent(BleEvent.Disconnected(willRetry = true))
+        val generation = connectGeneration.current
         handler.postDelayed({
-            if (wantsConnection && !passiveConnect) {
+            if (wantsConnection && !passiveConnect && connectGeneration.isCurrent(generation)) {
                 connectOnThread(address, targetName, autoConnect = false)
             }
         }, delayMs)
@@ -284,7 +293,7 @@ class PolarBleClient(
                     }
                     directAttempts = 0
                     passiveConnect = false
-                    connectGeneration += 1
+                    connectGeneration.bump()
                     onEvent(BleEvent.Connected(targetName ?: safeName(gatt.device), gatt.device.address))
                     try {
                         gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)

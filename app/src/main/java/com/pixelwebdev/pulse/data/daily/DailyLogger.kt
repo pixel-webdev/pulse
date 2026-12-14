@@ -10,6 +10,7 @@ import com.pixelwebdev.pulse.data.settings.UserSettings
 import com.pixelwebdev.pulse.data.workout.WorkoutPhase
 import com.pixelwebdev.pulse.data.workout.WorkoutRecorder
 import com.pixelwebdev.pulse.domain.DailyLog
+import com.pixelwebdev.pulse.domain.RequeueingBuffer
 import com.pixelwebdev.pulse.domain.RrCodec
 import com.pixelwebdev.pulse.domain.ZoneMath
 import com.pixelwebdev.pulse.service.RecordingService
@@ -21,15 +22,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
  * Writes at most one heart-rate row per second while all-day recording is on
- * and the strap is connected. Rows are buffered and flushed every 45 seconds,
- * and again when the link drops or the user stops. The CSV columns are unchanged.
+ * and the strap is connected. Rows are buffered and flushed every 15 seconds,
+ * and again when the link drops, the screen turns off, the service ends, or the user stops.
+ * A failed write puts the batch back in the queue. The CSV columns are unchanged.
  * No wake lock: the foreground service only keeps the process eligible for BLE callbacks.
  *
  * A reconnect that is still in progress does not end the day. The 45 second grace
@@ -44,8 +44,7 @@ class DailyLogger(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dao = database.daily()
-    private val flushMutex = Mutex()
-    private val pending = ArrayList<DailySampleEntity>()
+    private val buffer = RequeueingBuffer<DailySampleEntity, Long> { it.epochSecond }
 
     @Volatile
     var userStopped: Boolean = false
@@ -136,15 +135,7 @@ class DailyLogger(
                     zone = zone.name,
                     sessionId = sessionId,
                 )
-                val queued = flushMutex.withLock {
-                    if (pending.any { it.epochSecond == second }) {
-                        false
-                    } else {
-                        pending += entity
-                        true
-                    }
-                }
-                if (queued) lastWrittenSecond = second
+                if (buffer.add(entity)) lastWrittenSecond = second
             }
         }
     }
@@ -166,26 +157,18 @@ class DailyLogger(
     }
 
     suspend fun flush() {
-        val batch = flushMutex.withLock {
-            if (pending.isEmpty()) return
-            pending.toList().also { pending.clear() }
-        }
-        try {
-            dao.insertAll(batch)
-        } catch (_: Exception) {
-            flushMutex.withLock {
-                val kept = pending.map { it.epochSecond }.toSet()
-                pending.addAll(0, batch.filter { it.epochSecond !in kept })
-            }
-            return
-        }
+        if (buffer.size() == 0) return
+        if (!buffer.flush { dao.insertAll(it) }) return
         pruneIfDue(latestPrefs)
         onFlushed()
     }
 
-    suspend fun bufferedToday(day: String): Int = flushMutex.withLock {
-        pending.count { it.day == day }
+    /** For callers that are about to be cancelled, such as the service in onDestroy. */
+    fun flushAsync() {
+        scope.launch { flush() }
     }
+
+    suspend fun bufferedToday(day: String): Int = buffer.count { it.day == day }
 
     private fun stopFromDisconnect() {
         userStopped = true
@@ -217,6 +200,6 @@ class DailyLogger(
 
     companion object {
         const val DISCONNECT_GRACE_MS = 45_000L
-        const val FLUSH_MS = 45_000L
+        const val FLUSH_MS = 15_000L
     }
 }

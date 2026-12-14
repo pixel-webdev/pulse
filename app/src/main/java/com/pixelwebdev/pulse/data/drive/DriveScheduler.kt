@@ -31,6 +31,9 @@ class DriveScheduler(
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile
+    private var lastFlushEnqueueMs = 0L
+
     fun ensureScheduled() {
         scope.launch { apply() }
     }
@@ -43,13 +46,16 @@ class DriveScheduler(
             .build()
         WorkManager.getInstance(appContext).enqueueUniqueWork(
             IMMEDIATE,
-            if (force) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+            if (force) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
             request,
         )
     }
 
     /** Called after a batch of samples is written. Does not upload when Drive is off. */
     fun onSamplesFlushed() {
+        val now = System.currentTimeMillis()
+        if (now - lastFlushEnqueueMs < FLUSH_ENQUEUE_GAP_MS) return
+        lastFlushEnqueueMs = now
         scope.launch {
             val prefs = settings.current()
             if (!ready(prefs.driveEnabled, prefs.driveUrl)) return@launch
@@ -98,5 +104,6 @@ class DriveScheduler(
     companion object {
         const val HOURLY = "pulse-drive-hourly"
         const val IMMEDIATE = "pulse-drive-now"
+        private const val FLUSH_ENQUEUE_GAP_MS = 60_000L
     }
 }

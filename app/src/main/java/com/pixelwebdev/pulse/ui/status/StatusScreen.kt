@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,6 +57,7 @@ import com.pixelwebdev.pulse.ui.theme.InterFont
 import com.pixelwebdev.pulse.ui.theme.OrbitronFont
 import com.pixelwebdev.pulse.ui.theme.PulsePalette
 import com.pixelwebdev.pulse.ui.theme.RajdhaniFont
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -100,7 +102,19 @@ class StatusViewModel(private val graph: AppGraph) : ViewModel() {
                 publish(monitor, settings)
             }
         }
-        viewModelScope.launch {
+    }
+
+    private var pollJob: Job? = null
+
+    /** The sample count is read from the database only while the Status screen is on screen. */
+    fun setVisible(visible: Boolean) {
+        if (!visible) {
+            pollJob?.cancel()
+            pollJob = null
+            return
+        }
+        if (pollJob?.isActive == true) return
+        pollJob = viewModelScope.launch {
             while (isActive) {
                 val day = LocalDate.now().toString()
                 val stored = graph.database.daily().totals(day).sampleCount
@@ -108,7 +122,7 @@ class StatusViewModel(private val graph: AppGraph) : ViewModel() {
                 sampleCount = stored + pending
                 val settings = graph.settings.current()
                 publish(graph.monitor.state.value, settings)
-                delay(5_000)
+                delay(POLL_MS)
             }
         }
     }
@@ -147,6 +161,8 @@ class StatusViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     companion object {
+        private const val POLL_MS = 10_000L
+
         fun factory(graph: AppGraph): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -159,6 +175,10 @@ class StatusViewModel(private val graph: AppGraph) : ViewModel() {
 fun StatusRoute(graph: AppGraph, onBack: () -> Unit) {
     val viewModel: StatusViewModel = viewModel(factory = StatusViewModel.factory(graph))
     val state by viewModel.ui.collectAsStateWithLifecycle()
+    LifecycleStartEffect(viewModel) {
+        viewModel.setVisible(true)
+        onStopOrDispose { viewModel.setVisible(false) }
+    }
     StatusScreen(
         state = state,
         onBack = onBack,

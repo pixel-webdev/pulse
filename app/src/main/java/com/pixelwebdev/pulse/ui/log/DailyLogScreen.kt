@@ -135,9 +135,8 @@ class DailyLogViewModel(private val graph: AppGraph) : ViewModel() {
             val zone = runCatching { HeartRateZone.valueOf(row.zone) }.getOrNull() ?: return@forEach
             times = times.plus(zone, row.sampleCount * 1_000L)
         }
-        val recorded = (aggregate.sampleCount - 1).coerceAtLeast(0) * 1_000L
         return DayStats(
-            recordedMs = recorded,
+            recordedMs = aggregate.recordedMs,
             minBpm = aggregate.minBpm,
             avgBpm = aggregate.avgBpm,
             maxBpm = aggregate.maxBpm,

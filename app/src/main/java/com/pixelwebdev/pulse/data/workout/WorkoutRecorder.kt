@@ -7,10 +7,12 @@ import com.pixelwebdev.pulse.data.monitor.HeartRateMonitor
 import com.pixelwebdev.pulse.data.monitor.HeartReading
 import com.pixelwebdev.pulse.data.settings.SettingsStore
 import com.pixelwebdev.pulse.domain.ActiveTimer
+import com.pixelwebdev.pulse.domain.RequeueingBuffer
 import com.pixelwebdev.pulse.domain.RrCodec
 import com.pixelwebdev.pulse.domain.SessionAccumulator
 import com.pixelwebdev.pulse.domain.SessionSummary
 import com.pixelwebdev.pulse.domain.ZoneMath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,7 +69,7 @@ class WorkoutRecorder(
     private var accumulator = SessionAccumulator(maxHr)
     private val timer = ActiveTimer()
     private var lastSampleAt = 0L
-    private val pendingSamples = ArrayList<SampleEntity>()
+    private val buffer = RequeueingBuffer<SampleEntity, Long> { it.timestamp }
     private var ticker: Job? = null
     private var collectJob: Job? = null
     private var flushJob: Job? = null
@@ -83,7 +85,30 @@ class WorkoutRecorder(
         flushJob = scope.launch {
             while (isActive) {
                 delay(FLUSH_MS)
-                mutex.withLock { flushLocked(System.currentTimeMillis()) }
+                try {
+                    flush()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The batch is back in the queue. Try again on the next tick.
+                }
+            }
+        }
+    }
+
+    /** Writes any buffered samples now. A failed write keeps them queued. */
+    suspend fun flush() {
+        mutex.withLock { flushLocked(System.currentTimeMillis()) }
+    }
+
+    /** For callers that are about to be cancelled, such as the service in onDestroy. */
+    fun flushAsync() {
+        scope.launch {
+            try {
+                flush()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
             }
         }
     }
@@ -165,22 +190,22 @@ class WorkoutRecorder(
             accumulator.onSample(reading.timestampMs, reading.bpm, reading.rrMs)
             val id = sessionId ?: return
             val zone = ZoneMath.zoneFor(reading.bpm, maxHr)
-            pendingSamples += SampleEntity(
-                sessionId = id,
-                timestamp = reading.timestampMs,
-                bpm = reading.bpm,
-                zone = zone.name,
-                rr = RrCodec.encode(reading.rrMs),
+            buffer.add(
+                SampleEntity(
+                    sessionId = id,
+                    timestamp = reading.timestampMs,
+                    bpm = reading.bpm,
+                    zone = zone.name,
+                    rr = RrCodec.encode(reading.rrMs),
+                ),
             )
             publish(reading.timestampMs)
         }
     }
 
     private suspend fun flushLocked(now: Long) {
-        if (pendingSamples.isEmpty()) return
-        val batch = pendingSamples.toList()
-        pendingSamples.clear()
-        dao.insertSamples(batch)
+        if (buffer.size() == 0) return
+        if (!buffer.flush { dao.insertSamples(it) }) return
         if (phase != WorkoutPhase.Idle) {
             val state = if (phase == WorkoutPhase.Paused) "paused" else "running"
             persist(now, state)
@@ -198,7 +223,6 @@ class WorkoutRecorder(
         startedAt = now
         phase = WorkoutPhase.Running
         lastSampleAt = 0L
-        pendingSamples.clear()
         val monitorState = monitor.state.value
         val id = dao.insertSession(
             SessionEntity(
@@ -336,6 +360,6 @@ class WorkoutRecorder(
     }
 
     private companion object {
-        const val FLUSH_MS = 45_000L
+        const val FLUSH_MS = 15_000L
     }
 }

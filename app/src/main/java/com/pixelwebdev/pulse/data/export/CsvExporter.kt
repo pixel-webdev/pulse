@@ -18,10 +18,13 @@ import java.io.File
 class CsvExporter(
     context: Context,
     private val database: PulseDatabase,
+    /** Writes buffered samples to the database so an export does not miss the last seconds. */
+    private val flush: suspend () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
 
     suspend fun export(sessionId: Long): android.net.Uri? {
+        flush()
         val session = database.sessions().get(sessionId) ?: return null
         val samples = database.sessions().samples(sessionId)
         val csv = CsvFormatter.format(
@@ -55,6 +58,7 @@ class CsvExporter(
     }
 
     suspend fun exportDay(day: String, age: Int): android.net.Uri? {
+        flush()
         val samples = database.daily().day(day)
         if (samples.isEmpty()) return null
         val maxHr = ZoneMath.maxHeartRate(age)
@@ -68,6 +72,7 @@ class CsvExporter(
     }
 
     suspend fun exportAllDays(age: Int): android.net.Uri? {
+        flush()
         val samples = database.daily().all()
         if (samples.isEmpty()) return null
         val maxHr = ZoneMath.maxHeartRate(age)

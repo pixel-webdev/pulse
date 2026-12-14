@@ -4,6 +4,7 @@ import com.pixelwebdev.pulse.data.db.PulseDatabase
 import com.pixelwebdev.pulse.data.export.DailyCsvExport
 import com.pixelwebdev.pulse.data.settings.SettingsStore
 import com.pixelwebdev.pulse.domain.DriveUpload
+import com.pixelwebdev.pulse.domain.SerialRunner
 import java.time.LocalDate
 
 class DriveSync(
@@ -14,6 +15,9 @@ class DriveSync(
     private val flush: suspend () -> Unit = {},
     private val transport: DriveTransport = HttpDriveTransport(),
 ) {
+    /** Hourly, immediate, and midnight runs can overlap. Only one may talk to Drive at a time. */
+    private val serial = SerialRunner()
+
     suspend fun test(): String {
         val prefs = settings.current()
         val token = DriveUpload.storedToken(tokens.read())
@@ -35,6 +39,10 @@ class DriveSync(
      * skips today's file when it was sent in the last 15 minutes.
      */
     suspend fun sync(today: LocalDate, force: Boolean) {
+        serial.run { syncOnce(today, force) }
+    }
+
+    private suspend fun syncOnce(today: LocalDate, force: Boolean) {
         val prefs = settings.current()
         if (!prefs.driveEnabled) return
         flush()

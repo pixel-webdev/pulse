@@ -39,7 +39,10 @@ class RecordingService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> graph().monitor.setScreenOn(false)
+                Intent.ACTION_SCREEN_OFF -> {
+                    graph().monitor.setScreenOn(false)
+                    flushBuffers()
+                }
                 Intent.ACTION_SCREEN_ON -> graph().monitor.setScreenOn(true)
             }
         }
@@ -134,7 +137,14 @@ class RecordingService : Service() {
         return START_STICKY
     }
 
+    /** The user swiped the app away. Write what is buffered before the process can be reclaimed. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        flushBuffers()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        flushBuffers()
         observeJob?.cancel()
         runCatching { unregisterReceiver(screenReceiver) }
         graph().monitor.setScreenOn(true)
@@ -146,6 +156,12 @@ class RecordingService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** Runs on the graph's own scopes, so it still finishes after this service's scope is cancelled. */
+    private fun flushBuffers() {
+        graph().recorder.flushAsync()
+        graph().dailyLogger.flushAsync()
+    }
 
     private fun observe() {
         if (observeJob?.isActive == true) return

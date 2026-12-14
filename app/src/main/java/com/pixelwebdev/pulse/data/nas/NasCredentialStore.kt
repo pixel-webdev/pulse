@@ -64,11 +64,15 @@ class NasCredentialStore(context: Context) {
         }.apply()
     }
 
+    /** Synchronized so two callers cannot both migrate or both delete the old master key. */
+    @Synchronized
     private fun migrateLegacy() {
         if (prefs.getBoolean(MIGRATED, false)) return
         val legacyFile = File(appContext.applicationInfo.dataDir, "shared_prefs/$LEGACY.xml")
         if (!legacyFile.exists()) {
+            // Nothing to copy. Mark it done, then drop any master key an older build left behind.
             prefs.edit().putBoolean(MIGRATED, true).apply()
+            deleteLegacyMasterKey()
             return
         }
         val copied = runCatching {
@@ -96,7 +100,7 @@ class NasCredentialStore(context: Context) {
         deleteLegacyMasterKey()
     }
 
-    /** The old EncryptedSharedPreferences master key is unused after the copy. */
+    /** The old EncryptedSharedPreferences master key is unused after the copy. Called once, right after MIGRATED is set. */
     private fun deleteLegacyMasterKey() {
         runCatching {
             val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }

@@ -122,8 +122,7 @@ private fun SessionCard(session: HistoryItem, onClick: () -> Unit) {
             )
         }
         Text(
-            "avg bpm" + (session.maxBpm.takeIf { it > 0 }?.let { "  ·  max $it" } ?: "") +
-                (if (session.source == "demo" || session.source == "simulator") "  ·  simulated" else ""),
+            "avg bpm" + (session.maxBpm.takeIf { it > 0 }?.let { "  ·  max $it" } ?: ""),
             color = PulsePalette.muted,
             fontSize = 12.sp,
         )

@@ -14,6 +14,8 @@ class NasSync(
     private val dailyExport: DailyCsvExport,
     private val home: HomeGate,
     private val transfer: SmbTransfer = SmbTransfer(),
+    /** Writes buffered samples to the database before the days are read. */
+    private val flush: suspend () -> Unit = {},
 ) {
     suspend fun test(): String {
         gateMessage()?.let { return it }
@@ -49,6 +51,7 @@ class NasSync(
             settings.setNasStatus(System.currentTimeMillis(), missing)
             return
         }
+        flush()
         val withData = database.daily().days().mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
         val uploaded = prefs.nasUploadedDays.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
         val due = NasUpload.daysToUpload(today, withData, uploaded, includeOpenDay)

@@ -138,8 +138,20 @@ interface DailyDao {
                MAX(bpm) AS maxBpm,
                CAST(ROUND(AVG(bpm)) AS INTEGER) AS avgBpm,
                MIN(timestamp) AS startMs,
-               MAX(timestamp) AS endMs
-        FROM daily_samples
+               MAX(timestamp) AS endMs,
+               IFNULL(SUM(CASE WHEN nextDay = day
+                               THEN MIN(MAX(nextTs - timestamp, 0), 2500)
+                               ELSE 0 END), 0) AS recordedMs
+        FROM (
+            SELECT d.day AS day, d.bpm AS bpm, d.timestamp AS timestamp,
+                   (SELECT n.timestamp FROM daily_samples n
+                    WHERE n.epochSecond > d.epochSecond
+                    ORDER BY n.epochSecond LIMIT 1) AS nextTs,
+                   (SELECT n.day FROM daily_samples n
+                    WHERE n.epochSecond > d.epochSecond
+                    ORDER BY n.epochSecond LIMIT 1) AS nextDay
+            FROM daily_samples d
+        )
         GROUP BY day
         ORDER BY day DESC
         """,
@@ -175,6 +187,8 @@ data class DayAggregate(
     val avgBpm: Int,
     val startMs: Long,
     val endMs: Long,
+    /** Sum of the gaps between consecutive rows, each capped at [com.pixelwebdev.pulse.domain.DailyLog.MAX_GAP_MS]. */
+    val recordedMs: Long,
 )
 
 data class ZoneAggregate(

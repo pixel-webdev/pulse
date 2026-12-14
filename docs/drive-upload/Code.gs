@@ -3,8 +3,7 @@
  * and writes into a Drive folder that account owns.
  *
  * Deploy
- * 1. Open https://script.google.com while signed in as the account that should own the files
- *    (the same account that fills the "Email Docs" folder).
+ * 1. Open https://script.google.com while signed in as the account that should own the files.
  * 2. New project. Replace the default file with this script. Save.
  * 3. Project Settings → Script properties → add PULSE_TOKEN.
  *    Value: 32 or more random characters from a password manager.

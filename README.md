@@ -6,6 +6,10 @@ Age defaults to 18. Max heart rate is `220 − age`, and that age can be changed
 
 ## Changelog
 
+### 1.5.1
+
+Fixes from the 1.5.0 code review. Exports and uploads (Log tab day export, **Export all**, the NAS copy, and Drive) write any buffered readings to the database before they read it, so the last seconds are no longer missing. The recording buffer is written every 15 seconds, when the screen turns off, when the service ends, and when the app is swiped away. A failed database write keeps the batch queued and retried instead of dropping it, and the flush loop keeps running. A delayed strap reconnect is dropped if a newer connect or disconnect happened in between. When Bluetooth turns back on, the strap is reopened only if Auto-reconnect is on and recording was not stopped by you. Drive uploads run one at a time, so overlapping runs cannot create duplicate files. The Log list duration now applies the same 2.5 second gap cap as the day view. The old keystore master key is removed once. The leftover "simulated" label is gone from History, and the Status screen reads the database only while it is open, every 10 seconds. Drive and NAS uploads stay Wi-Fi only.
+
 ### 1.5.0
 
 Google Drive is the automatic copy of the daily CSV. Pulse posts `pulse-YYYY-MM-DD.csv` to an Apps Script web app on your Google account. The script writes a folder such as `PULSE` and replaces that day's file instead of adding another copy. The upload runs on Wi-Fi only and waits for Wi-Fi when the phone is on cellular or offline. The phone's own save (app storage or a folder you pick) is unchanged and still works when Drive is not set up.
@@ -46,7 +50,7 @@ Default age is 18. The application id is `com.pixelwebdev.pulse`.
 
 ## Install the debug APK
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk` after a local build. The release APK is `app/build/outputs/apk/release/app-release.apk`. Version 1.5.0 upgrades 1.3.0 and 1.4.x in place because the application id and the signing key are unchanged. Build it on your machine with the same keystore you used for those versions.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk` after a local build. The release APK is `app/build/outputs/apk/release/app-release.apk`. Version 1.5.1 upgrades 1.3.0, 1.4.x, and 1.5.0 in place because the application id and the signing key are unchanged. Build it on your machine with the same keystore you used for those versions.
 
 Android will warn that the app is not from the Play Store. That is expected for a personal sideload.
 

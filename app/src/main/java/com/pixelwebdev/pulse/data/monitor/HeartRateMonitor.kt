@@ -13,6 +13,7 @@ import com.pixelwebdev.pulse.data.ble.BlePermissions
 import com.pixelwebdev.pulse.data.ble.PolarBleClient
 import com.pixelwebdev.pulse.data.settings.SettingsStore
 import com.pixelwebdev.pulse.data.settings.UserSettings
+import com.pixelwebdev.pulse.domain.ReconnectPolicy
 import com.pixelwebdev.pulse.domain.SensorContact
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +90,9 @@ class HeartRateMonitor(
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != BluetoothAdapter.ACTION_STATE_CHANGED) return
             refreshRadio()
-            if (ble.isEnabled()) ensureConnection()
+            // Bluetooth coming back is not a reason to reopen the strap after a user stop
+            // or when Auto-reconnect is off.
+            if (ble.isEnabled() && mayAutoReconnect()) ensureConnection()
         }
     }
 
@@ -114,8 +117,8 @@ class HeartRateMonitor(
         refreshRadio()
         scope.launch {
             val current = settings.current()
-            if (!suppressAutoReconnect && current.autoReconnect && current.lastAddress != null && permissionsGranted()) {
-                connect(current.lastAddress, current.lastName)
+            if (mayAutoReconnect(current)) {
+                connect(current.lastAddress!!, current.lastName)
             }
         }
     }
@@ -253,12 +256,12 @@ class HeartRateMonitor(
                 permissionsGranted = permissionsGranted(),
             )
         }
-        if (!suppressAutoReconnect && incoming.autoReconnect && incoming.lastAddress != null && permissionsGranted()) {
+        if (mayAutoReconnect(incoming)) {
             val snapshot = _state.value
             val busy = snapshot.connection == ConnectionStatus.Connected ||
                 snapshot.connection == ConnectionStatus.Connecting ||
                 snapshot.connection == ConnectionStatus.Reconnecting
-            if (!busy) connect(incoming.lastAddress, incoming.lastName)
+            if (!busy) connect(incoming.lastAddress!!, incoming.lastName)
         }
     }
 
@@ -346,6 +349,14 @@ class HeartRateMonitor(
             )
         }
     }
+
+    private fun mayAutoReconnect(prefs: UserSettings = latestSettings): Boolean =
+        ReconnectPolicy.mayAutoReconnect(
+            stoppedByUser = suppressAutoReconnect,
+            autoReconnectSetting = prefs.autoReconnect,
+            savedAddress = prefs.lastAddress,
+            permissionsGranted = permissionsGranted(),
+        )
 
     private fun permissionsGranted(): Boolean =
         BlePermissions.allGranted(appContext, BlePermissions.scanAndConnect())
