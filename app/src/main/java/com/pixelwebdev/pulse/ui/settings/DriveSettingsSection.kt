@@ -56,7 +56,7 @@ fun DriveSettingsSection(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "Uploads each day's CSV to your Google Drive, on Wi-Fi or cellular. No export step. Today's file is replaced. The copy on this phone stays where it is.",
+            "Uploads each day's CSV to your Google Drive, on Wi-Fi only. No export step. Today's file is replaced. The copy on this phone stays where it is.",
             color = PulsePalette.muted,
             fontSize = 13.sp,
         )
@@ -83,7 +83,7 @@ fun DriveSettingsSection(
         Spacer(Modifier.height(8.dp))
         ToggleRow(
             title = "Upload to Google Drive",
-            body = "On by default once the URL and token are saved. Missed days are sent later. Offline uploads wait for a network.",
+            body = "On by default once the URL and token are saved. Missed days are sent later. Uploads wait for Wi-Fi.",
             checked = enabled,
             onChecked = onEnabled,
         )

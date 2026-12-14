@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Any internet connection, not a saved Wi-Fi name. Cellular counts. */
+/** Unmetered Wi-Fi only, not a saved Wi-Fi name. Cellular does not count. */
 class DriveNetworkWatcher(
     context: Context,
     private val settings: SettingsStore,
@@ -23,7 +23,8 @@ class DriveNetworkWatcher(
     fun start() {
         val manager = appContext.getSystemService(ConnectivityManager::class.java) ?: return
         val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
             .build()
         manager.registerNetworkCallback(
             request,

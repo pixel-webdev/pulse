@@ -1,6 +1,6 @@
 # Pulse
 
-Pulse is a private heart-rate monitor. It talks to a Polar chest strap (H10, H9, or any strap that uses the standard Bluetooth Heart Rate Service), shows the live beat, and stores workouts on the phone. There is no account. The database stays on the device. A daily CSV can be posted to a Google Drive folder you set up, on Wi-Fi or cellular. A NAS copy is optional and is sent only when you turn that on, and only on the Wi-Fi you mark as home.
+Pulse is a private heart-rate monitor. It talks to a Polar chest strap (H10, H9, or any strap that uses the standard Bluetooth Heart Rate Service), shows the live beat, and stores workouts on the phone. There is no account. The database stays on the device. A daily CSV can be posted to a Google Drive folder you set up, on Wi-Fi only. A NAS copy is optional and is sent only when you turn that on, and only on the Wi-Fi you mark as home.
 
 Age defaults to 18. Max heart rate is `220 − age`, and that age can be changed in Settings.
 
@@ -8,7 +8,7 @@ Age defaults to 18. Max heart rate is `220 − age`, and that age can be changed
 
 ### 1.5.0
 
-Google Drive is the automatic copy of the daily CSV. Pulse posts `pulse-YYYY-MM-DD.csv` to an Apps Script web app on your Google account. The script writes a folder such as `PULSE` and replaces that day's file instead of adding another copy. The upload runs on Wi-Fi or cellular and waits for a network when the phone is offline. The phone's own save (app storage or a folder you pick) is unchanged and still works when Drive is not set up.
+Google Drive is the automatic copy of the daily CSV. Pulse posts `pulse-YYYY-MM-DD.csv` to an Apps Script web app on your Google account. The script writes a folder such as `PULSE` and replaces that day's file instead of adding another copy. The upload runs on Wi-Fi only and waits for Wi-Fi when the phone is on cellular or offline. The phone's own save (app storage or a folder you pick) is unchanged and still works when Drive is not set up.
 
 Settings → **Strap & sync status** shows the strap, its battery when the strap exposes the Battery Service, today's readings, the Drive upload, and the NAS on/off switch. The debug heart-rate simulator and **Add demo workouts** are removed. Existing logs are left as they are.
 

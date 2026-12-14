@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /**
- * Uploads on any network, Wi-Fi or cellular. WorkManager holds the job until
- * a connection exists, then retries with backoff. The open day is not posted
+ * Uploads on Wi-Fi only (unmetered networks). WorkManager holds the job until
+ * unmetered Wi-Fi is available, then retries with backoff. The open day is not posted
  * again on every flush: the worker skips it for 15 minutes unless forced.
  */
 class DriveScheduler(
@@ -38,7 +38,7 @@ class DriveScheduler(
     fun enqueueNow(force: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<DriveUploadWorker>()
             .setInputData(workDataOf(DriveUploadWorker.FORCE to force))
-            .setConstraints(connected())
+            .setConstraints(unmetered())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(appContext).enqueueUniqueWork(
@@ -82,7 +82,7 @@ class DriveScheduler(
             return
         }
         val hourly = PeriodicWorkRequestBuilder<DriveUploadWorker>(1, TimeUnit.HOURS)
-            .setConstraints(connected())
+            .setConstraints(unmetered())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         wm.enqueueUniquePeriodicWork(HOURLY, ExistingPeriodicWorkPolicy.UPDATE, hourly)
@@ -92,8 +92,8 @@ class DriveScheduler(
     private fun ready(enabled: Boolean, url: String): Boolean =
         enabled && url.isNotBlank() && tokens.hasToken() && DriveUpload.urlError(url) == null
 
-    private fun connected(): Constraints =
-        Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    private fun unmetered(): Constraints =
+        Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
 
     companion object {
         const val HOURLY = "pulse-drive-hourly"
